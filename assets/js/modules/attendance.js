@@ -172,10 +172,15 @@ MKNexus.AttendanceModule = (function () {
      Rendering
   ------------------------------------------------------------------- */
   // The exact spot of a fingerprint, from the sheet's Location Link column
-  // (G). Only http(s) links are trusted — the value ends up in an href.
+  // (G), else built from its Lat/Lng columns (C/D). Only http(s) links are
+  // trusted — the value ends up in an href.
   function mapUrlOf(row) {
     const link = String(row.locationLink || '').trim();
-    return /^https?:\/\//i.test(link) ? link : '';
+    if (/^https?:\/\//i.test(link)) return link;
+    const lat = parseFloat(row.lat);
+    const lng = parseFloat(row.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return `https://www.google.com/maps?q=${lat},${lng}`;
+    return '';
   }
 
   function buildAttRow(row) {
