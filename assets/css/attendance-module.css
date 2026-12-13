@@ -1,187 +1,205 @@
 /* =====================================================================
    MK NEXUS — Attendance Module
-   Builds on data-modules.css (font, buttons, --dm-* tokens). This file
-   only lays out the module's own pieces.
+   Same porting approach, token usage, and card language (top-accent
+   line, KPI icon chips, hover lift) as rent-module.css/expenses-module.css
+   — see rent-module.css's header comment for the shared rationale.
 
    Table of contents:
      1. Header / date bar
-     2. KPI bar
-     3. Administration cards — head, progress, roster
-     4. Status, unmatched names, empty state
+     2. KPI strip
+     3. Charts
+     4. Department cards — split boxes, attendance rows, name chips
      5. Responsive
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
    1. HEADER / DATE BAR
 --------------------------------------------------------------------- */
-.attendance-module { display: flex; flex-direction: column; gap: 20px; height: 100%; overflow-y: auto; }
+.attendance-module { display: flex; flex-direction: column; gap: var(--space-5); height: 100%; overflow-y: auto; }
 
 .attendance-module__header {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--dm-border);
+  flex-direction: column;
+  align-items: flex-start; /* cross-start in a column flex container under dir="rtl" is the *right* edge */
+  gap: 10px;
 }
-.attendance-module__title { font-size: 22px; font-weight: 700; color: var(--text-primary); line-height: 1.35; }
-.attendance-module__subtitle { font-size: 14px; color: var(--text-muted); margin-top: 4px; min-height: 1em; }
+.attendance-module__eyebrow { color: var(--module-attendance); }
+.attendance-module__title { font-family: var(--font-display); font-size: clamp(24px, 2.6vw, 32px); font-weight: 700; color: var(--text-primary); margin-top: 6px; }
+.attendance-module__subtitle { font-size: 13.5px; color: var(--text-muted); margin-top: 6px; }
+.attendance-module__badge { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); }
 
-.attendance-datebar { display: flex; align-items: center; gap: 14px; }
-
-.attendance-live { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
-.attendance-live__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
-
+.attendance-datebar { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
 .attendance-date-input {
-  height: 40px;
-  padding: 0 12px;
-  border-radius: var(--dm-radius-sm);
-  border: 1px solid var(--dm-border-strong);
-  background: var(--surface-field);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.03);
   color: var(--text-primary);
+  font-family: var(--font-body);
   font-size: 14px;
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  min-height: 44px;
+  transition: border-color var(--duration-fast) var(--ease-premium);
 }
-.attendance-date-input:hover { border-color: var(--text-muted); }
-.attendance-date-input:focus { outline: none; border-color: var(--dm-accent); box-shadow: 0 0 0 3px var(--dm-focus); }
-.attendance-date-input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.7; }
+.attendance-date-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.attendance-date-input::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
 
 /* ---------------------------------------------------------------------
-   2. KPI BAR
+   2. KPI STRIP — same recipe as .rent-kpi/.expenses-kpi
 --------------------------------------------------------------------- */
-.attendance-kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-radius: var(--dm-radius);
-  border: 1px solid var(--dm-border);
-  background: var(--dm-surface);
-  box-shadow: var(--dm-shadow);
-  transition: opacity 120ms ease;
+.attendance-kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; transition: opacity var(--duration-fast) var(--ease-premium); }
+.attendance-kpi-strip.is-loading { opacity: 0.55; pointer-events: none; }
+.attendance-kpi {
+  position: relative;
+  overflow: hidden;
+  padding: 16px;
+  text-align: center;
+  border-radius: var(--card-radius);
+  border: var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  transition: transform var(--duration-base) var(--ease-premium), border-color var(--duration-base) var(--ease-premium), box-shadow var(--duration-base) var(--ease-premium);
 }
-.attendance-kpi-strip.is-loading { opacity: 0.6; }
-.attendance-kpi { padding: 14px 18px; min-width: 0; }
-.attendance-kpi + .attendance-kpi { border-right: 1px solid var(--dm-border); }
-.attendance-kpi__label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); margin-bottom: 4px; white-space: nowrap; }
-.attendance-kpi__value { display: block; font-size: 24px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; line-height: 1.3; }
-.attendance-kpi__value--accent { color: var(--dm-accent); }
+.attendance-kpi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% -10%, rgba(82, 201, 155, 0.14), transparent 60%);
+  pointer-events: none;
+}
+.attendance-kpi:hover { transform: translateY(-3px); border-color: rgba(82, 201, 155, 0.28); box-shadow: 0 22px 44px rgba(0, 0, 0, 0.26); }
 
-.attendance-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.attendance-dot--in { background: var(--success); }
-.attendance-dot--absent { background: var(--danger); }
+.attendance-kpi__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  margin-bottom: 10px;
+  background: var(--module-attendance-soft);
+  color: var(--module-attendance);
+  font-size: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.attendance-kpi__icon--success { background: var(--success-soft); color: var(--success); }
+.attendance-kpi__icon--danger { background: var(--danger-soft); color: var(--danger-text); }
+
+.attendance-kpi__label { display: block; font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+.attendance-kpi__value { display: block; font-family: var(--font-display); font-size: clamp(22px, 3vw, 34px); font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.attendance-kpi__value--success { color: var(--success); }
+.attendance-kpi__value--danger { color: var(--danger); }
 
 /* ---------------------------------------------------------------------
-   3. ADMINISTRATION CARDS
+   3. CHARTS
 --------------------------------------------------------------------- */
 .attendance-card {
-  border-radius: var(--dm-radius);
-  border: 1px solid var(--dm-border);
-  background: var(--dm-surface);
-  box-shadow: var(--dm-shadow);
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--card-radius);
+  border: var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  padding: var(--space-5);
+  transition: transform var(--duration-base) var(--ease-premium), border-color var(--duration-base) var(--ease-premium), box-shadow var(--duration-base) var(--ease-premium);
+}
+.attendance-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--module-attendance), transparent);
+  opacity: 0.45;
 }
 
-.attendance-dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr)); gap: 16px; align-items: start; }
-
-.attendance-dept-card__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 18px 10px; }
-.attendance-dept-card__title { font-size: 16px; font-weight: 700; color: var(--text-primary); line-height: 1.4; }
-.attendance-dept-card__sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
-.attendance-dept-card__count { font-size: 13.5px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.attendance-dept-card__count strong { font-size: 16px; color: var(--text-primary); }
-
-.attendance-progress { height: 4px; margin: 0 18px 12px; border-radius: 2px; background: var(--dm-border); overflow: hidden; }
-.attendance-progress span { display: block; height: 100%; border-radius: 2px; background: var(--success); transition: width 300ms ease; }
-
-/* Roster — a light grid "table", one engineer per line. */
-.attendance-roster { border-top: 1px solid var(--dm-border); max-height: 440px; overflow-y: auto; }
-.attendance-member {
-  display: grid;
-  grid-template-columns: minmax(110px, 1.3fr) 92px 92px 92px minmax(0, 1.4fr);
-  align-items: center;
-  gap: 12px;
-  padding: 10px 18px;
-  font-size: 13.5px;
-  border-bottom: 1px solid var(--dm-border);
-}
-.attendance-member:last-child { border-bottom: none; }
-.attendance-member:not(.attendance-member--head):hover { background: var(--dm-row-hover); }
-.attendance-member--head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-block: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: var(--dm-surface-head);
-}
-body.theme-light .attendance-member--head { background: #f6f8f7; }
-body:not(.theme-light) .attendance-member--head { background: #0b1615; }
-
-.attendance-member__name { font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attendance-member.is-absent .attendance-member__name { color: var(--text-secondary); font-weight: 500; }
-.attendance-member__time { color: var(--text-primary); white-space: nowrap; }
-.attendance-member__loc { min-width: 0; }
-
-.attendance-loc { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 13px; }
-.attendance-loc i { font-size: 11px; color: var(--text-muted); margin-left: 6px; }
-.attendance-loc--link { text-decoration: none; }
-.attendance-loc--link:hover, .attendance-loc--link:focus-visible { color: var(--dm-accent); text-decoration: underline; text-underline-offset: 3px; }
-.attendance-loc--link:hover i { color: var(--dm-accent); }
-
-.attendance-status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; }
-.attendance-status-pill::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
-.attendance-status-pill--in::before { background: var(--success); }
-.attendance-status-pill--out::before { background: var(--module-expenses); }
-.attendance-status-pill--warn::before { background: var(--warning); }
-.attendance-status-pill--absent { color: var(--danger-text); }
-.attendance-status-pill--absent::before { background: var(--danger); }
+.attendance-charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.attendance-chart-card canvas { width: 100% !important; }
 
 /* ---------------------------------------------------------------------
-   4. STATUS, UNMATCHED NAMES, EMPTY STATE
+   4. DEPARTMENT CARDS
 --------------------------------------------------------------------- */
-.attendance-status { padding: 10px 14px; border-radius: var(--dm-radius-sm); border: 1px solid var(--dm-border); background: var(--dm-surface-head); color: var(--text-secondary); font-size: 13.5px; }
-.attendance-status--error { color: var(--danger-text); background: var(--danger-soft); border-color: transparent; }
+.attendance-dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr)); gap: var(--space-4); }
 
-.attendance-empty-state { grid-column: 1 / -1; text-align: center; padding: 32px 16px; color: var(--text-muted); font-size: 14px; }
-
-.attendance-unmatched details { padding: 14px 18px; }
-.attendance-unmatched summary { cursor: pointer; color: var(--text-secondary); font-size: 14px; font-weight: 600; }
-.attendance-unmatched__hint { margin: 10px 0; color: var(--text-muted); font-size: 13px; line-height: 1.7; }
-.attendance-unmatched .attendance-name-chip {
-  display: inline-block;
-  margin: 0 0 6px 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--dm-border-strong);
-  color: var(--text-secondary);
-  font-size: 13px;
+.attendance-dept-card__title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--text-primary);
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
 }
+
+.attendance-split { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.attendance-split--out { margin-top: 12px; }
+
+.attendance-inner-box {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  font-size: 13px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.attendance-inner-box b {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--module-attendance);
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+
+.attendance-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px dashed var(--line-soft); }
+.attendance-row:last-child { border-bottom: none; }
+.attendance-row__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.attendance-row__name { font-weight: 700; font-size: 13px; color: var(--text-primary); flex: 1; min-width: 0; }
+.attendance-row__time {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #04140f;
+  background: var(--accent-gradient);
+  padding: 3px 9px;
+  border-radius: 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.attendance-row__loc { color: var(--harvest-gold); font-size: 12px; line-height: 1.4; word-break: break-word; overflow-wrap: break-word; }
+.attendance-row__loc--link { text-decoration: none; cursor: pointer; }
+.attendance-row__loc--link:hover,
+.attendance-row__loc--link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+.attendance-name-chip { display: block; padding: 4px 0; color: var(--text-secondary); font-size: 13px; font-weight: 500; border-bottom: 1px dashed rgba(255, 255, 255, 0.04); }
+.attendance-name-chip:last-child { border-bottom: none; }
+
+.attendance-empty-hint { color: var(--text-muted); font-size: 12px; }
+
+/* Region's administration, shown beside the region name on each card */
+.attendance-dept-card__sub { margin-inline-start: 8px; color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
+
+/* Loading / error line above the KPIs (the attendance backend is slow) */
+.attendance-status { padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.03); color: var(--text-secondary); font-size: 12.5px; }
+.attendance-status--error { color: var(--danger-text); background: var(--danger-soft); border-color: rgba(224, 122, 106, 0.35); }
+
+/* Shown when the viewer's Org Chart team is empty */
+.attendance-empty-state { grid-column: 1 / -1; text-align: center; padding: 28px 16px; color: var(--text-muted); font-size: 13.5px; }
+
+/* Admin-only list of fingerprint names that matched nobody in the Org Chart */
+.attendance-unmatched { margin-top: 14px; }
+.attendance-unmatched summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.attendance-unmatched__hint { margin: 10px 0; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
 
 /* ---------------------------------------------------------------------
    5. RESPONSIVE
 --------------------------------------------------------------------- */
-@media (max-width: 760px) {
-  .attendance-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .attendance-kpi:nth-child(3) { border-right: none; }
-  .attendance-kpi:nth-child(n + 3) { border-top: 1px solid var(--dm-border); }
+@media (max-width: 768px) {
+  .attendance-charts-grid { grid-template-columns: 1fr; }
+  .attendance-split { grid-template-columns: 1fr; }
+  .attendance-dept-grid { grid-template-columns: 1fr; }
+}
 
-  /* Roster rows stack: name + status on top, times + place below. */
-  .attendance-member--head { display: none; }
-  .attendance-member {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: "name status" "times times" "loc loc";
-    gap: 4px 12px;
-    padding: 12px 16px;
-  }
-  .attendance-member__name { grid-area: name; }
-  .attendance-status-pill { grid-area: status; }
-  .attendance-member__time { font-size: 13px; }
-  .attendance-member__time:nth-of-type(3) { grid-area: times; }
-  .attendance-member__time:nth-of-type(4) { grid-area: times; justify-self: end; }
-  .attendance-member__time::before { content: attr(data-label) ' '; color: var(--text-muted); }
-  .attendance-member__loc { grid-area: loc; }
-  .attendance-member.is-absent .attendance-member__time,
-  .attendance-member.is-absent .attendance-member__loc { display: none; }
+@media (max-width: 480px) {
+  .attendance-kpi__value { font-size: 22px; }
 }

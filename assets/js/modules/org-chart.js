@@ -55,6 +55,7 @@ MKNexus.OrgChartModule = (function () {
     return `
       <div class="orgchart-module">
         <div class="orgchart-module__header">
+          <span class="type-eyebrow orgchart-module__eyebrow">ORG CHART</span>
           <h1 class="orgchart-module__title">Organization Structure</h1>
           <p class="orgchart-module__subtitle">Sector → Administration → Region — place the managers and engineers here; Expenses, Rent and Attendance reports follow it</p>
         </div>
@@ -63,21 +64,21 @@ MKNexus.OrgChartModule = (function () {
           <div class="orgchart-column">
             <div class="orgchart-column__head">
               <span class="orgchart-column__title">Sectors</span>
-              <button class="orgchart-column__add" type="button" id="orgSectorsAddBtn" title="Add sector"><i class="fa-solid fa-plus"></i><span>Add</span></button>
+              <button class="orgchart-column__add" type="button" id="orgSectorsAddBtn" title="Add sector"><i class="fa-solid fa-plus"></i></button>
             </div>
             <div class="orgchart-column__list" id="orgSectorsList"></div>
           </div>
           <div class="orgchart-column">
             <div class="orgchart-column__head">
               <span class="orgchart-column__title">Administrations</span>
-              <button class="orgchart-column__add" type="button" id="orgAdminsAddBtn" title="Add administration"><i class="fa-solid fa-plus"></i><span>Add</span></button>
+              <button class="orgchart-column__add" type="button" id="orgAdminsAddBtn" title="Add administration"><i class="fa-solid fa-plus"></i></button>
             </div>
             <div class="orgchart-column__list" id="orgAdminsList"></div>
           </div>
           <div class="orgchart-column">
             <div class="orgchart-column__head">
               <span class="orgchart-column__title">Regions</span>
-              <button class="orgchart-column__add" type="button" id="orgRegionsAddBtn" title="Add region"><i class="fa-solid fa-plus"></i><span>Add</span></button>
+              <button class="orgchart-column__add" type="button" id="orgRegionsAddBtn" title="Add region"><i class="fa-solid fa-plus"></i></button>
             </div>
             <div class="orgchart-column__list" id="orgRegionsList"></div>
           </div>

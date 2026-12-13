@@ -77,6 +77,7 @@ MKNexus.SettingsModule = (function () {
       <div class="settings-module" dir="rtl">
         <div class="settings-module__header">
           <div>
+            <span class="type-eyebrow settings-module__eyebrow">ACCOUNT & SYSTEM</span>
             <h1 class="settings-module__title">الإعدادات</h1>
             <p class="settings-module__subtitle">بيانات حسابك، تفضيلات العرض${isAdmin ? '، وإدارة المستخدمين' : ''}</p>
           </div>
@@ -115,8 +116,8 @@ MKNexus.SettingsModule = (function () {
           <div class="settings-card">
             <div class="settings-pref-row">
               <div>
-                <div class="settings-pref-row__label">الوضع الفاتح</div>
-                <div class="settings-pref-row__desc">نفس زرار الوضع اللي في أعلى الصفحة</div>
+                <div class="settings-pref-row__label">الوضع الفاتح (Light theme)</div>
+                <div class="settings-pref-row__desc">نفس الزرار الموجود في أعلى الصفحة — بيتزامن مع بعضه</div>
               </div>
               <label class="settings-switch">
                 <input type="checkbox" id="settingsThemeSwitch">
@@ -126,7 +127,7 @@ MKNexus.SettingsModule = (function () {
             <div class="settings-pref-row">
               <div>
                 <div class="settings-pref-row__label">اللغة</div>
-                <div class="settings-pref-row__desc">تعدد اللغات لسه مش متاح</div>
+                <div class="settings-pref-row__desc">دعم تعدد اللغات لسه مش متاح في النظام — الواجهة عربي/إنجليزي حسب كل موديول</div>
               </div>
               <span class="settings-badge settings-badge--role">قريباً</span>
             </div>
@@ -183,7 +184,7 @@ MKNexus.SettingsModule = (function () {
                   </select>
                 </div>
                 <div class="settings-field">
-                  <label class="settings-label">رقم المهندس</label>
+                  <label class="settings-label">رقم المهندس (EngineerID)</label>
                   <input class="settings-input" id="settingsFldEngineer">
                 </div>
                 <div class="settings-field">
@@ -451,7 +452,7 @@ MKNexus.SettingsModule = (function () {
       })
       .catch((error) => {
         hideLoader();
-        usersTableBodyEl.innerHTML = `<tr><td class="settings-state-msg settings-state-msg--error" colspan="7">${escapeHtml(error.message || 'تعذر تحميل المستخدمين')}</td></tr>`;
+        usersTableBodyEl.innerHTML = `<tr><td class="settings-state-msg" colspan="7">❌ ${escapeHtml(error.message || 'تعذر تحميل المستخدمين')}</td></tr>`;
       });
   }
 

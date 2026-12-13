@@ -6,14 +6,13 @@ window.MKNexus = window.MKNexus || {};
 
    Differences from the source site, by design (same choices as the
    Rent/Expenses ports):
-     - MK Nexus tokens instead of the source's own mk-theme.css. The
-       source's two charts are gone: each administration card carries its
-       own present/total bar, and one roster line per engineer replaces
-       the four present/absent/left/no-scan-out boxes.
+     - MK Nexus tokens instead of the source's own mk-theme.css; Chart.js
+       colors are hardcoded to match those tokens (Chart.js needs literal
+       color values, not CSS custom properties).
      - No separate login/auth-guard redirect — you're already
        authenticated to be inside the shell at all.
-     - Flat cards and a GSAP entrance fade — same visual language as the
-       Rent/Expenses modules (see css/data-modules.css).
+     - Card top-accent line, KPI icons, hover-lift, and a GSAP entrance
+       fade — same visual language as the Rent/Expenses modules.
 
    WHO YOU SEE COMES FROM THE ORG CHART. The source site (and this port,
    until now) shipped a hardcoded engineer-name -> region table. That table
@@ -42,8 +41,10 @@ window.MKNexus = window.MKNexus || {};
 MKNexus.AttendanceModule = (function () {
   let containerEl = null;
   let dateInput, totalCountEl, inCountEl, outCountEl, userBadgeEl, departmentsBoxEl, unmatchedBoxEl;
+  let barChart = null;
+  let pieChart = null;
   let refreshTimer = null;
-  let statusEl, rateEl;
+  let statusEl, chartsGridEl;
 
   // Built from the Org Chart on every mount (see applyScope()).
   let groups = []; // [{ key, title, subtitle, members: [teamMember] }] — one per administration
@@ -73,7 +74,7 @@ MKNexus.AttendanceModule = (function () {
     if (isNaN(d)) return String(t);
     // Pin to Cairo time (incl. Egypt's summer time) instead of the viewer's
     // PC clock — a PC with an outdated/wrong time zone showed punches 1h off.
-    return d.toLocaleTimeString('en-US', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true });
+    return d.toLocaleTimeString('en-US', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
   }
 
   function getUserRole() {
@@ -127,6 +128,7 @@ MKNexus.AttendanceModule = (function () {
   }
 
   const prefersReducedMotion = MKNexus.Utils.prefersReducedMotion;
+  const animateIn = MKNexus.Utils.animateIn;
 
   /* -------------------------------------------------------------------
      Template
@@ -136,22 +138,29 @@ MKNexus.AttendanceModule = (function () {
       <div class="attendance-module" dir="rtl">
         <div class="attendance-module__header">
           <div class="attendance-module__heading">
-            <h1 class="attendance-module__title">متابعة الحضور</h1>
-            <p class="attendance-module__subtitle" id="attUserBadge"></p>
+            <span class="type-eyebrow attendance-module__eyebrow">ATTENDANCE OPERATIONS</span>
+            <h1 class="attendance-module__title">لوحة متابعة الحضور</h1>
+            <p class="attendance-module__subtitle">حضور وانصراف مهندسي فريقك حسب الإدارة، بتحديث تلقائي كل 30 ثانية</p>
           </div>
-          <div class="attendance-datebar">
-            <span class="attendance-live" title="بيتحدّث تلقائياً كل 30 ثانية"><span class="attendance-live__dot"></span>تحديث تلقائي</span>
-            <input type="date" class="attendance-date-input" id="attDatePicker" aria-label="التاريخ">
-          </div>
+          <span class="attendance-module__badge" id="attUserBadge"></span>
+        </div>
+
+        <div class="attendance-datebar">
+          <i class="fa-regular fa-calendar"></i>
+          <input type="date" class="attendance-date-input" id="attDatePicker">
         </div>
 
         <div class="attendance-status" id="attStatus" hidden></div>
 
         <div class="attendance-kpi-strip">
-          <div class="attendance-kpi"><span class="attendance-kpi__label">إجمالي المهندسين</span><span class="attendance-kpi__value" id="attTotalCount">0</span></div>
-          <div class="attendance-kpi"><span class="attendance-kpi__label"><span class="attendance-dot attendance-dot--in"></span>حضر</span><span class="attendance-kpi__value" id="attInCount">0</span></div>
-          <div class="attendance-kpi"><span class="attendance-kpi__label"><span class="attendance-dot attendance-dot--absent"></span>غاب</span><span class="attendance-kpi__value" id="attOutCount">0</span></div>
-          <div class="attendance-kpi"><span class="attendance-kpi__label">نسبة الحضور</span><span class="attendance-kpi__value attendance-kpi__value--accent" id="attRate">—</span></div>
+          <div class="attendance-kpi"><span class="attendance-kpi__icon"><i class="fa-solid fa-users"></i></span><span class="attendance-kpi__label">إجمالي المهندسين</span><span class="attendance-kpi__value" id="attTotalCount">0</span></div>
+          <div class="attendance-kpi"><span class="attendance-kpi__icon attendance-kpi__icon--success"><i class="fa-solid fa-user-check"></i></span><span class="attendance-kpi__label">حضر</span><span class="attendance-kpi__value attendance-kpi__value--success" id="attInCount">0</span></div>
+          <div class="attendance-kpi"><span class="attendance-kpi__icon attendance-kpi__icon--danger"><i class="fa-solid fa-user-xmark"></i></span><span class="attendance-kpi__label">غاب</span><span class="attendance-kpi__value attendance-kpi__value--danger" id="attOutCount">0</span></div>
+        </div>
+
+        <div class="attendance-charts-grid" id="attChartsGrid" hidden>
+          <div class="attendance-card attendance-chart-card"><canvas id="attDeptChart"></canvas></div>
+          <div class="attendance-card attendance-chart-card"><canvas id="attPieChart"></canvas></div>
         </div>
 
         <div class="attendance-dept-grid" id="attDepartmentsBox"></div>
@@ -174,41 +183,25 @@ MKNexus.AttendanceModule = (function () {
     return '';
   }
 
-  function locationHtml(row) {
-    if (!row || !row.location) return '<span class="dm-muted">—</span>';
+  function buildAttRow(row) {
     const url = mapUrlOf(row);
-    const text = escapeHtml(row.location);
-    return url
-      ? `<a class="attendance-loc attendance-loc--link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="فتح الموقع على الخريطة"><i class="fa-solid fa-location-dot"></i>${text}</a>`
-      : `<span class="attendance-loc"><i class="fa-solid fa-location-dot"></i>${text}</span>`;
-  }
-
-  function timeHtml(row) {
-    // dir="ltr" keeps "7:10 AM" from being reordered inside the RTL row.
-    return row ? `<span class="dm-num" dir="ltr">${escapeHtml(formatSheetTime(row.time))}</span>` : '<span class="dm-muted">—</span>';
-  }
-
-  // One line per engineer: status, check-in, check-out, where they
-  // scanned. (This used to be four separate boxes per administration —
-  // present / absent / left / didn't scan out — so following one person
-  // meant reading across all four.)
-  function memberRowHtml(member, inRow, outRow) {
-    let status;
-    if (inRow && outRow) status = { cls: 'attendance-status-pill--out', label: 'انصرف' };
-    else if (inRow) status = { cls: 'attendance-status-pill--in', label: 'موجود' };
-    else if (outRow) status = { cls: 'attendance-status-pill--warn', label: 'انصراف فقط' };
-    else status = { cls: 'attendance-status-pill--absent', label: hasData ? 'غاب' : '…' };
+    const locInner = `<i class="fa-solid fa-location-dot"></i> ${escapeHtml(row.location || '')}`;
+    const loc = url
+      ? `<a class="attendance-row__loc attendance-row__loc--link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="فتح الموقع على الخريطة">${locInner}</a>`
+      : `<span class="attendance-row__loc">${locInner}</span>`;
     return `
-      <div class="attendance-member${inRow || outRow ? '' : ' is-absent'}" role="row">
-        <span class="attendance-member__name" role="cell">${escapeHtml(shortName(member.name))}</span>
-        <span class="attendance-status-pill ${status.cls}" role="cell">${status.label}</span>
-        <span class="attendance-member__time" role="cell" data-label="حضور">${timeHtml(inRow)}</span>
-        <span class="attendance-member__time" role="cell" data-label="انصراف">${timeHtml(outRow)}</span>
-        <span class="attendance-member__loc" role="cell">${locationHtml(inRow || outRow)}</span>
+      <div class="attendance-row">
+        <div class="attendance-row__top">
+          <span class="attendance-row__name">${escapeHtml(shortName(row.name))}</span>
+          <span class="attendance-row__time"><i class="fa-regular fa-clock"></i> ${escapeHtml(formatSheetTime(row.time))}</span>
+        </div>
+        ${loc}
       </div>`;
   }
 
   function renderGroups(stats) {
+    const emptyRow = "<span class='attendance-empty-hint'>-</span>";
+
     if (!groups.length) {
       const hint = MKNexus.Access.isAdmin()
         ? 'لسه محدش متوزّع على مناطق — وزّع المهندسين من موديول Org Chart.'
@@ -219,35 +212,29 @@ MKNexus.AttendanceModule = (function () {
 
     departmentsBoxEl.innerHTML = groups.map((group) => {
       const stat = stats.get(group.key);
-      const total = group.members.length;
-      const presentCount = group.members.filter((m) => stat.inById.has(m.userId)).length;
-      const pct = total ? Math.round((presentCount / total) * 100) : 0;
-      // Present first, then absent; alphabetical within each.
-      const ordered = [...group.members].sort((a, b) => {
-        const ia = stat.inById.has(a.userId) ? 0 : 1;
-        const ib = stat.inById.has(b.userId) ? 0 : 1;
-        return ia - ib || (a.name || '').localeCompare(b.name || '', 'ar');
-      });
+      const present = group.members.filter((m) => stat.inById.has(m.userId));
+      const absent = group.members.filter((m) => !stat.inById.has(m.userId));
+      const notOut = present.filter((m) => !stat.outById.has(m.userId));
+      const leftMembers = group.members.filter((m) => stat.outById.has(m.userId));
+
+      const rowsOf = (list, byId) => list.map((m) => { return buildAttRow(byId.get(m.userId)); }).join('') || emptyRow;
+      const chipsOf = (list) => list.map((m) => `<span class="attendance-name-chip">${escapeHtml(shortName(m.name))}</span>`).join('') || emptyRow;
 
       return `
-        <section class="attendance-card attendance-dept-card">
-          <header class="attendance-dept-card__head">
-            <div>
-              <h2 class="attendance-dept-card__title">${escapeHtml(group.title)}</h2>
-              ${group.subtitle ? `<div class="attendance-dept-card__sub">${escapeHtml(group.subtitle)}</div>` : ''}
-            </div>
-            <div class="attendance-dept-card__count">${hasData ? `<strong>${presentCount}</strong> من ${total} حضر` : `${total} مهندس`}</div>
-          </header>
-          <div class="attendance-progress" aria-hidden="true"><span style="width:${hasData ? pct : 0}%"></span></div>
-          <div class="attendance-roster" role="table">
-            <div class="attendance-member attendance-member--head" role="row">
-              <span role="columnheader">المهندس</span><span role="columnheader">الحالة</span>
-              <span role="columnheader">الحضور</span><span role="columnheader">الانصراف</span><span role="columnheader">الموقع</span>
-            </div>
-            ${ordered.map((m) => memberRowHtml(m, stat.inById.get(m.userId), stat.outById.get(m.userId))).join('')}
+        <div class="attendance-card attendance-dept-card">
+          <h4 class="attendance-dept-card__title">${escapeHtml(group.title)}${group.subtitle ? ` <small class="attendance-dept-card__sub">${escapeHtml(group.subtitle)}</small>` : ''}</h4>
+          <div class="attendance-split">
+            <div class="attendance-inner-box"><b>حضر (${present.length})</b>${rowsOf(present, stat.inById)}</div>
+            <div class="attendance-inner-box"><b>غاب (${absent.length})</b>${chipsOf(absent)}</div>
           </div>
-        </section>`;
+          <div class="attendance-split attendance-split--out">
+            <div class="attendance-inner-box"><b>انصرف (${leftMembers.length})</b>${rowsOf(leftMembers, stat.outById)}</div>
+            <div class="attendance-inner-box"><b>لم يبصم انصراف</b>${chipsOf(notOut)}</div>
+          </div>
+        </div>`;
     }).join('');
+
+    animateIn(departmentsBoxEl);
   }
 
   // Fingerprint names that match nobody on the viewer's team. Only worth
@@ -263,6 +250,73 @@ MKNexus.AttendanceModule = (function () {
         <p class="attendance-unmatched__hint">لو الاسم ده لمهندس، طابقه مع اسم المستخدم أو حط الاسم كما يظهر في جهاز البصمة في خانة «اسم البصمة» من الإعدادات.</p>
         <div>${names.map((n) => `<span class="attendance-name-chip">${escapeHtml(n)}</span>`).join('')}</div>
       </details>`;
+  }
+
+  function drawCharts(stats, inCount, roleTotal) {
+    if (typeof Chart === 'undefined') return;
+    if (barChart) barChart.destroy();
+    if (pieChart) pieChart.destroy();
+
+    const gridColor = 'rgba(255, 255, 255, 0.05)';
+    const labelColor = '#86988f';
+
+    const baseOpts = {
+      responsive: true,
+      maintainAspectRatio: true,
+      aspectRatio: window.innerWidth < 600 ? 1.3 : 2,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(9, 33, 27, 0.92)', borderColor: 'rgba(82, 201, 155, 0.3)',
+          borderWidth: 1, titleColor: '#f1f5f3', bodyColor: '#b9c9c2', padding: 12, cornerRadius: 10,
+        },
+      },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: labelColor, maxRotation: 30 } },
+        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: labelColor } },
+      },
+    };
+
+    barChart = new Chart(document.getElementById('attDeptChart'), {
+      type: 'bar',
+      data: {
+        labels: groups.map((g) => g.title),
+        datasets: [{
+          data: groups.map((g) => stats.get(g.key)?.inById.size || 0),
+          backgroundColor: 'rgba(82, 201, 155, 0.7)',
+          borderColor: '#3a9678',
+          borderWidth: 1,
+          borderRadius: 8,
+        }],
+      },
+      options: {
+        ...baseOpts,
+        plugins: { ...baseOpts.plugins, title: { display: true, text: 'حضور حسب الإدارة', color: '#b9c9c2', font: { size: 13 } } },
+      },
+    });
+
+    pieChart = new Chart(document.getElementById('attPieChart'), {
+      type: 'doughnut',
+      data: {
+        labels: ['حضر', 'غاب'],
+        datasets: [{
+          data: [inCount, roleTotal - inCount],
+          backgroundColor: ['rgba(82, 201, 155, 0.85)', 'rgba(224, 122, 106, 0.75)'],
+          borderColor: ['#52c99b', '#e07a6a'],
+          borderWidth: 2,
+          hoverOffset: 8,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        cutout: '65%',
+        plugins: {
+          legend: { position: 'bottom', labels: { color: '#b9c9c2', font: { size: 12 }, padding: 16 } },
+          tooltip: baseOpts.plugins.tooltip,
+        },
+      },
+    });
   }
 
   function emptyStats() {
@@ -283,7 +337,7 @@ MKNexus.AttendanceModule = (function () {
     totalCountEl.textContent = String(allMembers.length);
     inCountEl.textContent = '…';
     outCountEl.textContent = '…';
-    rateEl.textContent = '…';
+    chartsGridEl.hidden = true;
     renderGroups(emptyStats());
     renderUnmatched([]);
   }
@@ -336,10 +390,11 @@ MKNexus.AttendanceModule = (function () {
         totalCountEl.textContent = String(total);
         inCountEl.textContent = String(presentCount);
         outCountEl.textContent = String(total - presentCount);
-        rateEl.textContent = total ? `${Math.round((presentCount / total) * 100)}%` : '—';
 
+        chartsGridEl.hidden = false;
         renderGroups(stats);
         renderUnmatched([...unmatched].sort());
+        drawCharts(stats, presentCount, total);
       })
       .catch((error) => {
         if (!stillCurrent()) return;
@@ -368,7 +423,7 @@ MKNexus.AttendanceModule = (function () {
     departmentsBoxEl = document.getElementById('attDepartmentsBox');
     unmatchedBoxEl = document.getElementById('attUnmatchedBox');
     statusEl = document.getElementById('attStatus');
-    rateEl = document.getElementById('attRate');
+    chartsGridEl = document.getElementById('attChartsGrid');
   }
 
   function mount(container) {
@@ -386,7 +441,7 @@ MKNexus.AttendanceModule = (function () {
     dateInput.addEventListener('change', () => { showStructure(); loadDashboard(); });
 
     if (typeof gsap !== 'undefined' && !prefersReducedMotion()) {
-      gsap.fromTo([containerEl.querySelector('.attendance-module__header'), containerEl.querySelector('.attendance-kpi-strip')],
+      gsap.fromTo([containerEl.querySelector('.attendance-module__header'), containerEl.querySelector('.attendance-datebar')],
         { opacity: 0, y: 14 },
         { opacity: 1, y: 0, duration: 0.5, stagger: 0.08, ease: 'power2.out' });
     }
@@ -417,6 +472,8 @@ MKNexus.AttendanceModule = (function () {
     containerEl = null;
     window.clearTimeout(refreshTimer);
     refreshTimer = null;
+    if (barChart) { barChart.destroy(); barChart = null; }
+    if (pieChart) { pieChart.destroy(); pieChart = null; }
     container.innerHTML = '';
   }
 

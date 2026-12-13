@@ -22,7 +22,7 @@ MKNexus.ExpensesModule = (function () {
     transportBoxEl, dividerTransportEl, transportSectionEl, dividerElecEl,
     elecSectionEl, elecAmountInput, elecYearInput, elecDayInput,
     submitBtn, successBoxEl, formViewEl, reportViewEl, tabsEl,
-    reportTableEl, daysSectionEl, daysActionsEl, monthFilterEl, typeFilterEl, exportBtn,
+    reportBodyEl, reportCardsEl, monthFilterEl, typeFilterEl, exportBtn,
     loaderEl, loaderTextEl;
 
   let reportAllData = [];
@@ -35,9 +35,7 @@ MKNexus.ExpensesModule = (function () {
      each module carrying its own identical copy.
   ------------------------------------------------------------------- */
   const escapeHtml = MKNexus.Utils.escapeHtml;
-  // Latin digits throughout: IDs, dates and day counts already are, and
-  // mixing them with Arabic-Indic amounts in one table reads as broken.
-  const fmtNumber = (n) => MKNexus.Utils.fmtNumber(n, 'en-US');
+  const fmtNumber = MKNexus.Utils.fmtNumber;
   const prefersReducedMotion = MKNexus.Utils.prefersReducedMotion;
   const animateIn = MKNexus.Utils.animateIn;
   function showLoader(text) { MKNexus.Utils.showLoader(loaderEl, loaderTextEl, text); }
@@ -64,6 +62,7 @@ MKNexus.ExpensesModule = (function () {
       <div class="expenses-module" dir="rtl">
         <div class="expenses-module__header">
           <div class="expenses-module__heading">
+            <span class="type-eyebrow expenses-module__eyebrow">EXPENSES OPERATIONS</span>
             <h1 class="expenses-module__title">مصروفات الإعاشة</h1>
             <p class="expenses-module__subtitle">تسجيل مصروفات الإعاشة والانتقال والكهرباء للمهندسين</p>
           </div>
@@ -76,9 +75,8 @@ MKNexus.ExpensesModule = (function () {
         <section class="expenses-view" id="expensesFormView">
           <div class="expenses-form-wrap">
             <div class="expenses-card expenses-form-card">
-              <div class="expenses-form-row">
               <div class="expenses-field">
-                <label class="expenses-label" for="expEmpId">رقم المهندس</label>
+                <label class="expenses-label" for="expEmpId">رقم المهندس (ID)</label>
                 <div class="expenses-input-wrap">
                   <i class="fa-solid fa-id-card expenses-input-icon"></i>
                   <input class="expenses-input expenses-input--icon" id="expEmpId" type="text" inputmode="numeric" placeholder="مثال: 1001730">
@@ -95,35 +93,25 @@ MKNexus.ExpensesModule = (function () {
                   </select>
                 </div>
               </div>
-              </div>
               <button class="btn btn--primary expenses-load-btn" type="button" id="expLoadDaysBtn">تحميل أيام الحضور</button>
 
-              <div class="expenses-field" id="expDaysSection" hidden>
-                <div class="expenses-days-head">
-                  <span class="expenses-label">أيام الحضور</span>
-                  <div class="expenses-days-actions" id="expDaysActions" hidden>
-                    <button class="expenses-link-btn" type="button" data-select="all">تحديد الكل</button>
-                    <button class="expenses-link-btn" type="button" data-select="none">إلغاء التحديد</button>
-                  </div>
-                </div>
-                <div class="expenses-days-box" id="expDaysBox"></div>
-              </div>
+              <div class="expenses-days-box" id="expDaysBox" hidden></div>
 
               <div class="expenses-summary" id="expSummary" hidden>
                 <div class="expenses-summary-row"><span>عدد الأيام</span><span class="expenses-summary-val" id="expDaysCount">0</span></div>
-                <div class="expenses-summary-row expenses-summary-row--total"><span>إجمالي الإعاشة</span><span class="expenses-summary-val"><span id="expTotal">0</span> جنيه</span></div>
+                <div class="expenses-summary-row"><span>إجمالي الإعاشة</span><span class="expenses-summary-val"><span id="expTotal">0</span> جنيه</span></div>
               </div>
 
               <div class="expenses-divider" id="expDividerTransport" hidden></div>
               <div class="expenses-field" id="expTransportSection" hidden>
-                <label class="expenses-label">مصروفات الانتقال <small>(اختياري)</small></label>
+                <label class="expenses-label">مصروفات الانتقال (Transportation)</label>
                 <div id="expTransportBox"></div>
               </div>
 
               <div class="expenses-divider" id="expDividerElec" hidden></div>
               <div class="expenses-field" id="expElecSection" hidden>
-                <label class="expenses-label">فاتورة كهرباء <small>(اختياري)</small></label>
-                <input class="expenses-input" id="expElecAmount" type="number" min="0" placeholder="المبلغ بالجنيه">
+                <label class="expenses-label">فاتورة كهرباء (اختياري)</label>
+                <input class="expenses-input" id="expElecAmount" type="number" min="0" placeholder="المبلغ (EGP)">
                 <!-- BUG FIX: this used to also ask for the bill's month
                      separately, even though submitExpenses() below always
                      required it to match the attendance month selected
@@ -160,17 +148,24 @@ MKNexus.ExpensesModule = (function () {
           </div>
 
           <div class="expenses-kpi-strip">
-            <div class="expenses-kpi expenses-kpi--primary"><span class="expenses-kpi__label">إجمالي المبالغ</span><span class="expenses-kpi__value" id="expKpiTotal">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__label">عدد السجلات</span><span class="expenses-kpi__value" id="expKpiCount">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__label">عدد المهندسين</span><span class="expenses-kpi__value" id="expKpiEng">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__label"><span class="expenses-dot expenses-dot--living"></span>إعاشة</span><span class="expenses-kpi__value" id="expKpiLiving">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__label"><span class="expenses-dot expenses-dot--transport"></span>انتقال</span><span class="expenses-kpi__value" id="expKpiTransport">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__label"><span class="expenses-dot expenses-dot--electricity"></span>كهرباء</span><span class="expenses-kpi__value" id="expKpiElec">—</span></div>
+            <div class="expenses-kpi"><span class="expenses-kpi__icon"><i class="fa-solid fa-coins"></i></span><span class="expenses-kpi__label">إجمالي المبالغ</span><span class="expenses-kpi__value" id="expKpiTotal">—</span></div>
+            <div class="expenses-kpi"><span class="expenses-kpi__icon"><i class="fa-solid fa-receipt"></i></span><span class="expenses-kpi__label">عدد السجلات</span><span class="expenses-kpi__value" id="expKpiCount">—</span></div>
+            <div class="expenses-kpi"><span class="expenses-kpi__icon"><i class="fa-solid fa-users"></i></span><span class="expenses-kpi__label">عدد المهندسين</span><span class="expenses-kpi__value" id="expKpiEng">—</span></div>
+            <div class="expenses-kpi"><span class="expenses-kpi__icon expenses-kpi__icon--living"><i class="fa-solid fa-utensils"></i></span><span class="expenses-kpi__label">إجمالي إعاشة</span><span class="expenses-kpi__value" id="expKpiLiving">—</span></div>
+            <div class="expenses-kpi"><span class="expenses-kpi__icon expenses-kpi__icon--transport"><i class="fa-solid fa-car"></i></span><span class="expenses-kpi__label">إجمالي انتقال</span><span class="expenses-kpi__value" id="expKpiTransport">—</span></div>
+            <div class="expenses-kpi"><span class="expenses-kpi__icon expenses-kpi__icon--electricity"><i class="fa-solid fa-bolt"></i></span><span class="expenses-kpi__label">إجمالي كهرباء</span><span class="expenses-kpi__value" id="expKpiElec">—</span></div>
           </div>
 
-          <div class="expenses-table-wrap">
-            <div id="expReportTable"><div class="expenses-state-msg">جاري التحميل...</div></div>
+          <div class="expenses-table-wrap expenses-table-wrap--desktop">
+            <table class="expenses-table">
+              <thead><tr>
+                <th>#</th><th>رقم المهندس</th><th>اسم المهندس</th><th>الشهر</th><th>أيام</th>
+                <th>النوع</th><th>إعاشة</th><th>انتقال</th><th>كهرباء</th><th>الإجمالي</th><th>تاريخ التسجيل</th>
+              </tr></thead>
+              <tbody id="expReportBody"><tr><td class="expenses-state-msg" colspan="11">جاري التحميل...</td></tr></tbody>
+            </table>
           </div>
+          <div class="expenses-cards expenses-cards--mobile" id="expReportCards"></div>
         </section>
 
         <div class="expenses-loader" id="expensesLoader">
@@ -189,11 +184,10 @@ MKNexus.ExpensesModule = (function () {
     if (!id || !m) { MKNexus.Toast.warning('من فضلك أدخل رقم المهندس والشهر'); return; }
 
     const loadBtn = document.getElementById('expLoadDaysBtn');
-    daysSectionEl.hidden = false;
-    daysActionsEl.hidden = true;
+    daysBoxEl.hidden = false;
     daysBoxEl.innerHTML = '<div class="expenses-hint">جاري التحميل...</div>';
+    transportBoxEl.innerHTML = '';
     if (loadBtn) loadBtn.disabled = true; // prevents overlapping/racing getDays() calls from a double-click
-    calc(); // a reload clears the old selection, so reset the sections that depend on it
 
     MKNexus.ExpensesApi.getDays(id, m)
       .then((data) => {
@@ -204,12 +198,8 @@ MKNexus.ExpensesModule = (function () {
         daysBoxEl.innerHTML = data.map((d) => `
           <label class="expenses-day">
             <input type="checkbox" data-date="${escapeHtml(d.date)}" data-day="${escapeHtml(d.day)}">
-            <span class="expenses-day__label">
-              <span class="expenses-day__date">${escapeHtml(d.date)}</span>
-              <span class="expenses-day__weekday">${escapeHtml(d.day)}</span>
-            </span>
+            <span class="expenses-day__label">${escapeHtml(d.date)} (${escapeHtml(d.day)})</span>
           </label>`).join('');
-        daysActionsEl.hidden = false;
         animateIn(daysBoxEl);
       })
       .catch(() => {
@@ -237,7 +227,7 @@ MKNexus.ExpensesModule = (function () {
       row.className = 'expenses-transport-row';
       row.innerHTML = `
         <span>${escapeHtml(c.dataset.date)} (${escapeHtml(c.dataset.day)})</span>
-        <input class="expenses-input" type="number" min="0" placeholder="جنيه" data-day="${escapeHtml(c.dataset.day)}">`;
+        <input class="expenses-input" type="number" min="0" placeholder="EGP" data-day="${escapeHtml(c.dataset.day)}">`;
       transportBoxEl.appendChild(row);
     });
   }
@@ -303,7 +293,7 @@ MKNexus.ExpensesModule = (function () {
         submitBtn.disabled = false;
         if (res?.pdfUrl && MKNexus.Utils.isSafeHttpsUrl(res.pdfUrl)) {
           successBoxEl.innerHTML = `
-            <div class="expenses-success"><i class="fa-solid fa-circle-check"></i><span>تم إنشاء ملف المصروفات بنجاح</span></div>
+            <div class="expenses-success">✅ تم إنشاء ملف المصروفات بنجاح</div>
             <a href="${escapeHtml(res.pdfUrl)}" target="_blank" rel="noopener" class="expenses-pdf-link">
               <i class="fa-solid fa-file-pdf"></i><span>تحميل ملف المصروفات (PDF)</span>
             </a>`;
@@ -323,13 +313,6 @@ MKNexus.ExpensesModule = (function () {
     document.getElementById('expLoadDaysBtn').addEventListener('click', loadAttendance);
     submitBtn.addEventListener('click', submitExpenses);
     daysBoxEl.addEventListener('change', (e) => { if (e.target.matches('input[type="checkbox"]')) calc(); });
-    daysActionsEl.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-select]');
-      if (!btn) return;
-      const on = btn.dataset.select === 'all';
-      daysBoxEl.querySelectorAll('input[type="checkbox"]').forEach((c) => { c.checked = on; });
-      calc();
-    });
 
     // Parity with the Rent module's ID field (rent.js binds the same
     // Enter-to-search), and one fewer click once the month is picked —
@@ -364,6 +347,7 @@ MKNexus.ExpensesModule = (function () {
     });
     renderKPIs(filtered);
     renderTable(filtered);
+    renderCards(filtered);
     return filtered;
   }
 
@@ -376,121 +360,69 @@ MKNexus.ExpensesModule = (function () {
     document.getElementById('expKpiElec').textContent = fmtNumber(data.reduce((s, r) => s + (Number(r.electricityAmount) || 0), 0));
   }
 
-  /* Report table — Tabulator (sortable headers, totals row, sticky
-     header, and on narrow screens the less important columns fold into
-     an expandable row instead of a separate card layout). Rows are plain
-     data; every formatter escapes what it prints. */
-  let reportTable = null;
-  let reportTableReady = false;
-  let pendingTableData = null;
-
-  function showTableMessage(text) {
-    destroyReportTable();
-    reportTableEl.innerHTML = `<div class="expenses-state-msg">${escapeHtml(text)}</div>`;
-  }
-
-  function destroyReportTable() {
-    if (reportTable) { reportTable.destroy(); reportTable = null; }
-    reportTableReady = false;
-    pendingTableData = null;
-  }
-
-  function moneyCell(cell) {
-    const v = Number(cell.getValue()) || 0;
-    return v ? `<span class="dm-num">${fmtNumber(v)}</span>` : '<span class="dm-muted">—</span>';
-  }
-  function textCell(cell) { return escapeHtml(cell.getValue()) || '—'; }
-  function sumCalc(values) { return values.reduce((s, v) => s + (Number(v) || 0), 0); }
-
-  function createReportTable(data) {
-    reportTableEl.innerHTML = '';
-    const money = (title, field, extra = {}) => ({
-      title, field, hozAlign: 'left', headerHozAlign: 'left', sorter: 'number', formatter: moneyCell,
-      bottomCalc: sumCalc, bottomCalcFormatter: moneyCell, minWidth: 90, ...extra,
-    });
-    reportTable = new Tabulator(reportTableEl, {
-      data,
-      textDirection: 'rtl',
-      layout: 'fitColumns',
-      responsiveLayout: 'collapse',
-      responsiveLayoutCollapseStartOpen: false,
-      maxHeight: '62vh',
-      placeholder: 'لا توجد بيانات مطابقة',
-      columnDefaults: { headerSortTristate: true, vertAlign: 'middle' },
-      columns: [
-        { formatter: 'responsiveCollapse', width: 36, minWidth: 36, hozAlign: 'center', headerSort: false, resizable: false },
-        { title: 'المهندس', field: 'engineerName', formatter: textCell, minWidth: 160, widthGrow: 2, responsive: 0, bottomCalc: () => 'الإجمالي' },
-        { title: 'رقم المهندس', field: 'engineerId', formatter: (c) => `<span class="dm-muted dm-num">${escapeHtml(c.getValue()) || '—'}</span>`, minWidth: 130, responsive: 3 },
-        { title: 'الشهر', field: 'month', formatter: textCell, sorter: (a, b) => MKNexus.Utils.compareMonthKeys(a || '', b || ''), minWidth: 90, responsive: 2 },
-        { title: 'النوع', field: 'expenseType', formatter: (c) => `<span class="expenses-badge ${typeClass(c.getValue())}">${escapeHtml(c.getValue()) || '—'}</span>`, minWidth: 100, responsive: 1 },
-        { title: 'أيام', field: 'daysCount', hozAlign: 'center', headerHozAlign: 'center', sorter: 'number', formatter: (c) => `<span class="dm-num">${escapeHtml(c.getValue()) || '—'}</span>`, width: 84, responsive: 3 },
-        money('إعاشة', 'livingAmount', { responsive: 2 }),
-        money('انتقال', 'transportAmount', { responsive: 2 }),
-        money('كهرباء', 'electricityAmount', { responsive: 2 }),
-        money('الإجمالي', 'totalAmount', {
-          responsive: 0,
-          formatter: (c) => `<span class="dm-num dm-num--strong">${fmtNumber(c.getValue())}</span>`,
-          bottomCalcFormatter: (c) => `<span class="dm-num dm-num--strong">${fmtNumber(c.getValue())}</span>`,
-        }),
-        { title: 'تاريخ التسجيل', field: 'submittedAt', formatter: (c) => `<span class="dm-muted">${escapeHtml(c.getValue()) || '—'}</span>`, minWidth: 140, responsive: 4 },
-      ],
-    });
-    reportTable.on('tableBuilt', () => {
-      reportTableReady = true;
-      if (pendingTableData) { reportTable.setData(pendingTableData); pendingTableData = null; }
-    });
-  }
-
   function renderTable(data) {
-    if (typeof Tabulator === 'undefined') { showTableMessage('تعذر تحميل مكتبة الجداول'); return; }
-    if (!reportTable) { createReportTable(data); return; }
-    if (!reportTableReady) { pendingTableData = data; return; }
-    reportTable.setData(data);
+    if (!data.length) { reportBodyEl.innerHTML = '<tr><td class="expenses-state-msg" colspan="11">لا توجد بيانات مطابقة</td></tr>'; return; }
+    reportBodyEl.innerHTML = data.map((r, i) => `
+      <tr>
+        <td class="expenses-muted">${i + 1}</td>
+        <td class="expenses-muted">${escapeHtml(r.engineerId) || '—'}</td>
+        <td>${escapeHtml(r.engineerName) || '—'}</td>
+        <td>${escapeHtml(r.month) || '—'}</td>
+        <td class="expenses-center">${escapeHtml(r.daysCount) || '—'}</td>
+        <td><span class="expenses-badge ${typeClass(r.expenseType)}">${escapeHtml(r.expenseType) || '—'}</span></td>
+        <td class="expenses-num">${fmtNumber(r.livingAmount)}</td>
+        <td class="expenses-num">${fmtNumber(r.transportAmount)}</td>
+        <td class="expenses-num">${fmtNumber(r.electricityAmount)}</td>
+        <td class="expenses-num expenses-num--lg">${fmtNumber(r.totalAmount)}</td>
+        <td class="expenses-muted">${escapeHtml(r.submittedAt) || '—'}</td>
+      </tr>`).join('');
+  }
+
+  function renderCards(data) {
+    if (!data.length) { reportCardsEl.innerHTML = '<div class="expenses-state-msg">لا توجد بيانات</div>'; return; }
+    reportCardsEl.innerHTML = data.map((r) => `
+      <div class="expenses-card expenses-report-card">
+        <div class="expenses-report-card__top">
+          <div class="expenses-report-card__name">${escapeHtml(r.engineerName) || '—'}</div>
+          <span class="expenses-badge ${typeClass(r.expenseType)}">${escapeHtml(r.expenseType) || '—'}</span>
+        </div>
+        <div class="expenses-report-card__grid">
+          <div><span class="expenses-report-card__label">رقم المهندس</span><span class="expenses-report-card__value">${escapeHtml(r.engineerId) || '—'}</span></div>
+          <div><span class="expenses-report-card__label">الشهر</span><span class="expenses-report-card__value">${escapeHtml(r.month) || '—'}</span></div>
+          <div><span class="expenses-report-card__label">إعاشة</span><span class="expenses-report-card__value">${fmtNumber(r.livingAmount)}</span></div>
+          <div><span class="expenses-report-card__label">انتقال</span><span class="expenses-report-card__value">${fmtNumber(r.transportAmount)}</span></div>
+          <div><span class="expenses-report-card__label">كهرباء</span><span class="expenses-report-card__value">${fmtNumber(r.electricityAmount)}</span></div>
+          <div><span class="expenses-report-card__label">الإجمالي</span><span class="expenses-report-card__value expenses-report-card__value--big">${fmtNumber(r.totalAmount)} ج</span></div>
+        </div>
+      </div>`).join('');
   }
 
   function exportExcel() {
     const filtered = applyFilter();
     if (!filtered.length) { MKNexus.Toast.warning('لا توجد بيانات للتصدير'); return; }
-    if (!MKNexus.ExcelExport) { MKNexus.Toast.warning('تعذر تحميل مكتبة التصدير'); return; }
+    if (typeof XLSX === 'undefined') { MKNexus.Toast.warning('تعذر تحميل مكتبة التصدير'); return; }
 
-    const month = monthFilterEl.value || '';
-    const type = typeFilterEl.value || '';
-    const rows = filtered.map((r, i) => ({
-      n: i + 1,
-      engineerId: r.engineerId || '',
-      engineerName: r.engineerName || '',
-      month: r.month || '',
-      daysCount: Number(r.daysCount) || 0,
-      expenseType: r.expenseType || '',
-      livingAmount: Number(r.livingAmount) || 0,
-      transportAmount: Number(r.transportAmount) || 0,
-      electricityAmount: Number(r.electricityAmount) || 0,
-      totalAmount: Number(r.totalAmount) || 0,
-      submittedAt: r.submittedAt || '',
-    }));
+    const month = monthFilterEl.value || 'كل_الشهور';
     exportBtn.disabled = true;
-    MKNexus.ExcelExport.download({
-      fileName: `تقرير_المصروفات_${month || 'كل_الشهور'}.xlsx`,
-      sheetName: 'المصروفات',
-      title: 'تقرير المصروفات',
-      subtitle: [month ? `شهر ${month}` : 'كل الشهور', type].filter(Boolean).join(' · '),
-      columns: [
-        { header: '#', key: 'n', width: 6, type: 'int' },
-        { header: 'رقم المهندس', key: 'engineerId', width: 14 },
-        { header: 'اسم المهندس', key: 'engineerName', width: 24 },
-        { header: 'الشهر', key: 'month', width: 12 },
-        { header: 'عدد الأيام', key: 'daysCount', width: 11, type: 'int', total: true },
-        { header: 'نوع المصروف', key: 'expenseType', width: 16 },
-        { header: 'إعاشة (جنيه)', key: 'livingAmount', width: 14, type: 'money', total: true },
-        { header: 'انتقال (جنيه)', key: 'transportAmount', width: 14, type: 'money', total: true },
-        { header: 'كهرباء (جنيه)', key: 'electricityAmount', width: 14, type: 'money', total: true },
-        { header: 'الإجمالي (جنيه)', key: 'totalAmount', width: 16, type: 'money', total: true },
-        { header: 'تاريخ التسجيل', key: 'submittedAt', width: 18 },
-      ],
-      rows,
-    })
-      .catch(() => MKNexus.Toast.error('تعذر إنشاء ملف Excel'))
-      .finally(() => { exportBtn.disabled = false; });
+    const rows = filtered.map((r, i) => ({
+      '#': i + 1,
+      'رقم المهندس': r.engineerId || '',
+      'اسم المهندس': r.engineerName || '',
+      'الشهر': r.month || '',
+      'عدد الأيام': r.daysCount || 0,
+      'نوع المصروف': r.expenseType || '',
+      'إعاشة (ج)': Number(r.livingAmount) || 0,
+      'انتقال (ج)': Number(r.transportAmount) || 0,
+      'كهرباء (ج)': Number(r.electricityAmount) || 0,
+      'الإجمالي (ج)': Number(r.totalAmount) || 0,
+      'تاريخ التسجيل': r.submittedAt || '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 18 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'المصروفات');
+    XLSX.writeFile(wb, `تقرير_المصروفات_${month}.xlsx`);
+    exportBtn.disabled = false;
   }
 
   function loadReport() {
@@ -505,9 +437,8 @@ MKNexus.ExpensesModule = (function () {
     Promise.all([MKNexus.ExpensesApi.getExpensesReport(), directoryReady])
       .then(([data]) => {
         hideLoader();
-        if (!containerEl) return; // navigated away while loading
         if (!Array.isArray(data)) {
-          showTableMessage('أضف action=getExpensesReport في الـ Apps Script أولاً');
+          reportBodyEl.innerHTML = '<tr><td class="expenses-state-msg" colspan="11">⚠️ أضف action=getExpensesReport في الـ Apps Script أولاً</td></tr>';
           return;
         }
         const scoped = MKNexus.TeamDirectory.filterToMyScope(data);
@@ -515,11 +446,12 @@ MKNexus.ExpensesModule = (function () {
         buildMonthFilter(scoped);
         renderKPIs(scoped);
         renderTable(scoped);
+        renderCards(scoped);
+        animateIn(containerEl.querySelector('.expenses-kpi-strip'));
       })
       .catch((error) => {
         hideLoader();
-        if (!containerEl) return;
-        showTableMessage(error.message || 'تعذر الاتصال بالخادم');
+        reportBodyEl.innerHTML = `<tr><td class="expenses-state-msg" colspan="11">❌ ${escapeHtml(error.message || 'تعذر الاتصال بالخادم')}</td></tr>`;
       });
   }
 
@@ -539,8 +471,6 @@ MKNexus.ExpensesModule = (function () {
         formViewEl.hidden = tab !== 'form';
         reportViewEl.hidden = tab !== 'report';
         if (tab === 'report' && !reportLoadedOnce) { reportLoadedOnce = true; loadReport(); }
-        // Tabulator measures columns on build; re-measure after being hidden.
-        else if (tab === 'report' && reportTable && reportTableReady) reportTable.redraw(true);
       });
     });
   }
@@ -569,9 +499,8 @@ MKNexus.ExpensesModule = (function () {
     formViewEl = document.getElementById('expensesFormView');
     reportViewEl = document.getElementById('expensesReportView');
     tabsEl = document.getElementById('expensesTabs');
-    reportTableEl = document.getElementById('expReportTable');
-    daysSectionEl = document.getElementById('expDaysSection');
-    daysActionsEl = document.getElementById('expDaysActions');
+    reportBodyEl = document.getElementById('expReportBody');
+    reportCardsEl = document.getElementById('expReportCards');
     monthFilterEl = document.getElementById('expMonthFilter');
     typeFilterEl = document.getElementById('expTypeFilter');
     exportBtn = document.getElementById('expExportBtn');
@@ -592,7 +521,7 @@ MKNexus.ExpensesModule = (function () {
       empIdInput.value = linkedId;
       empIdInput.readOnly = true;
       const name = MKNexus.SessionData?.profile?.name;
-      empIdHintEl.innerHTML = `<i class="fa-solid fa-lock"></i>${escapeHtml(name ? `مرتبط بحسابك: ${name}` : 'مرتبط برقم مهندسك')}`;
+      empIdHintEl.textContent = name ? `🔒 مرتبط بحسابك: ${name}` : '🔒 مرتبط برقم مهندسك';
       empIdHintEl.hidden = false;
     }
 
@@ -610,8 +539,6 @@ MKNexus.ExpensesModule = (function () {
   }
 
   function unmount(container) {
-    destroyReportTable();
-    containerEl = null;
     container.innerHTML = '';
   }
 
