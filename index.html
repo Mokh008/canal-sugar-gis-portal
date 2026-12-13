@@ -9,7 +9,7 @@
   <!-- Google Fonts: premium dashboard font system -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Exo+2:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Exo+2:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -21,18 +21,20 @@
        version, since this environment can't verify one against the
        registry. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="assets/css/tokens.css?v=5">
+  <link rel="stylesheet" href="assets/css/tokens.css?v=6">
   <link rel="stylesheet" href="assets/css/background.css">
   <link rel="stylesheet" href="assets/css/shell.css?v=5">
   <link rel="stylesheet" href="assets/css/geo-module.css?v=12">
   <link rel="stylesheet" href="assets/css/geo-experience.css?v=16">
   <link rel="stylesheet" href="assets/css/style.css?v=5">
   <link rel="stylesheet" href="assets/css/login.css?v=2">
-  <link rel="stylesheet" href="assets/css/rent-module.css?v=4">
-  <link rel="stylesheet" href="assets/css/expenses-module.css?v=3">
-  <link rel="stylesheet" href="assets/css/attendance-module.css?v=4">
-  <link rel="stylesheet" href="assets/css/settings-module.css?v=2">
-  <link rel="stylesheet" href="assets/css/org-chart-module.css?v=5">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/css/tabulator_simple.min.css">
+  <link rel="stylesheet" href="assets/css/data-modules.css?v=4">
+  <link rel="stylesheet" href="assets/css/rent-module.css?v=6">
+  <link rel="stylesheet" href="assets/css/expenses-module.css?v=6">
+  <link rel="stylesheet" href="assets/css/attendance-module.css?v=6">
+  <link rel="stylesheet" href="assets/css/settings-module.css?v=3">
+  <link rel="stylesheet" href="assets/css/org-chart-module.css?v=6">
   <!-- overrides.css removed: its ~18 hardcoded-color patch rules were
        folded back into tokens.css/shell.css/style.css using design
        tokens (see those files' history) — nothing here needs a
@@ -381,35 +383,37 @@
 
   <!-- Rent module — talks to its own two pre-existing Apps Script backends
        (api/rent-config.js), independent of the Geo Intelligence backend.
-       XLSX is only used for the admin Report view's Excel export. -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+       Excel export goes through core/excel-export.js, which loads
+       ExcelJS on demand the first time someone exports. -->
+  <script src="assets/js/core/excel-export.js?v=1"></script>
+  <!-- Tabulator — report tables in the Expenses/Rent modules. -->
+  <script src="https://cdn.jsdelivr.net/npm/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
   <script src="assets/js/api/rent-config.js?v=2"></script>
   <script src="assets/js/api/rent-client.js?v=6"></script>
-  <script src="assets/js/modules/rent.js?v=10"></script>
+  <script src="assets/js/modules/rent.js?v=12"></script>
 
   <!-- Expenses module — its own single Apps Script backend
        (api/expenses-config.js), independent of Geo and Rent. -->
   <script src="assets/js/api/expenses-config.js?v=1"></script>
   <script src="assets/js/api/expenses-client.js?v=5"></script>
-  <script src="assets/js/modules/expenses.js?v=9"></script>
+  <script src="assets/js/modules/expenses.js?v=11"></script>
 
   <!-- Attendance module — its own single Apps Script backend
        (api/attendance-config.js), independent of Geo/Rent/Expenses. -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <script src="assets/js/api/attendance-config.js?v=3"></script>
   <script src="assets/js/api/attendance-client.js?v=2"></script>
-  <script src="assets/js/modules/attendance.js?v=7"></script>
+  <script src="assets/js/modules/attendance.js?v=9"></script>
 
   <!-- Settings module — talks to mk-nexus-core (api/config.js's baseUrl,
        same as login/Geo Intelligence): getUsers/createUser/updateUser/
        deleteUser/activateUser/deactivateUser/assignRole. -->
-  <script src="assets/js/modules/settings.js?v=4"></script>
+  <script src="assets/js/modules/settings.js?v=5"></script>
 
   <!-- Org Chart module — Sector/Administration/Region hierarchy admin
        tool, same mk-nexus-core backend as Settings' user management
        (org-structure.gs) plus getUsers/updateUser (users.gs) to place
        people into it. Admin-only. -->
-  <script src="assets/js/modules/org-chart.js?v=2"></script>
+  <script src="assets/js/modules/org-chart.js?v=3"></script>
 
   <script src="assets/js/core/ui/shell.js?v=5"></script>
 

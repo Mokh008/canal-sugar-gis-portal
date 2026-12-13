@@ -1,19 +1,12 @@
 /* =====================================================================
    MK NEXUS — Expenses Module
-   Same porting approach and token usage as rent-module.css (see its
-   header comment). Two lessons carried over from that module's first
-   pass, applied here from the start instead of after the fact:
-     - The header (title + tabs) is stacked, not spread with
-       justify-content:space-between — spreading two short elements
-       across the full width reads as broken, not intentional.
-     - Centering uses an explicit flex wrapper (justify-content:center),
-       mirroring the source site's `.page-wrap { align-items:center }`
-       mechanism — never rely on a bare max-width to "look" centered.
+   Builds on data-modules.css (font, buttons, Tabulator theme, --dm-*
+   tokens). This file only lays out the module's own pieces.
 
    Table of contents:
      1. Header / tabs
-     2. Form view — card, fields, days list, summary, transport, electricity
-     3. Report view — toolbar, KPIs, table, mobile cards, badges
+     2. Form view
+     3. Report view — toolbar, KPI bar, table, badges
      4. Loader
      5. Responsive
    ===================================================================== */
@@ -21,98 +14,87 @@
 /* ---------------------------------------------------------------------
    1. HEADER / TABS
 --------------------------------------------------------------------- */
-.expenses-module { display: flex; flex-direction: column; gap: var(--space-5); height: 100%; overflow-y: auto; }
+.expenses-module { display: flex; flex-direction: column; gap: 20px; height: 100%; overflow-y: auto; }
 
 .expenses-module__header {
   display: flex;
   flex-direction: column;
-  align-items: flex-start; /* cross-start in a column flex container under dir="rtl" is the *right* edge */
-  gap: 14px;
+  gap: 16px;
+  border-bottom: 1px solid var(--dm-border);
 }
+.expenses-module__title { font-size: 22px; font-weight: 700; color: var(--text-primary); line-height: 1.35; }
+.expenses-module__subtitle { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
 
-.expenses-module__eyebrow { color: var(--module-expenses); }
-.expenses-module__title { font-family: var(--font-display); font-size: clamp(24px, 2.6vw, 32px); font-weight: 700; color: var(--text-primary); margin-top: 6px; }
-.expenses-module__subtitle { font-size: 13.5px; color: var(--text-muted); margin-top: 6px; }
+/* Header without tabs still needs breathing room above its rule. */
+.expenses-module__header:has(.expenses-tabs[hidden]) { padding-bottom: 16px; }
 
-.expenses-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-
+.expenses-tabs { display: flex; gap: 4px; margin-bottom: -1px; }
 .expenses-tab {
-  padding: 9px 18px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, 0.03);
+  padding: 10px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
   color: var(--text-muted);
-  font-family: var(--font-display);
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
-  transition: background var(--duration-fast) var(--ease-premium), color var(--duration-fast) var(--ease-premium), border-color var(--duration-fast) var(--ease-premium);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
 }
-.expenses-tab:hover { color: var(--text-primary); border-color: var(--line-strong); }
-.expenses-tab.is-active { background: var(--accent-soft); border-color: rgba(82, 201, 155, 0.4); color: var(--accent-hover); }
+.expenses-tab:hover { color: var(--text-primary); }
+.expenses-tab.is-active { color: var(--text-primary); border-bottom-color: var(--dm-accent); }
+.expenses-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-focus); border-radius: 6px 6px 0 0; }
 
 /* ---------------------------------------------------------------------
    2. FORM VIEW
 --------------------------------------------------------------------- */
 .expenses-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--card-radius);
-  border: var(--card-border);
-  background: var(--card-bg);
-  box-shadow: var(--card-shadow);
-  padding: var(--space-5);
-  transition: transform var(--duration-base) var(--ease-premium), border-color var(--duration-base) var(--ease-premium), box-shadow var(--duration-base) var(--ease-premium);
-}
-/* Same top-edge accent line as rent-module.css's .rent-card — one shared
-   visual language across every "premium surface" card in the app. */
-.expenses-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--module-expenses), transparent);
-  opacity: 0.45;
+  border-radius: var(--dm-radius);
+  border: 1px solid var(--dm-border);
+  background: var(--dm-surface);
+  box-shadow: var(--dm-shadow);
+  padding: 24px;
 }
 
 .expenses-form-wrap { display: flex; justify-content: center; }
-.expenses-form-card { display: flex; flex-direction: column; gap: var(--space-4); width: min(520px, 100%); }
+.expenses-form-card { display: flex; flex-direction: column; gap: 20px; width: min(560px, 100%); }
 
-.expenses-field { display: flex; flex-direction: column; gap: 8px; }
-.expenses-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.expenses-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+.expenses-field { display: flex; flex-direction: column; gap: 6px; }
+.expenses-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.expenses-label small { font-weight: 400; color: var(--text-muted); }
 
 .expenses-input-wrap { position: relative; }
 .expenses-input-icon {
   position: absolute;
-  right: 14px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 13px;
   pointer-events: none;
-  transition: color var(--duration-fast) var(--ease-premium);
 }
-.expenses-input-wrap:focus-within .expenses-input-icon { color: var(--accent-hover); }
 
 .expenses-input, .expenses-select {
   width: 100%;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, 0.03);
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--dm-radius-sm);
+  border: 1px solid var(--dm-border-strong);
+  background: var(--surface-field);
   color: var(--text-primary);
-  font-family: var(--font-body);
   font-size: 14px;
-  transition: border-color var(--duration-fast) var(--ease-premium), background var(--duration-fast) var(--ease-premium);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
-.expenses-input--icon { padding-right: 40px; }
-.expenses-input:focus, .expenses-select:focus { outline: none; border-color: var(--accent); background: rgba(255, 255, 255, 0.045); }
+.expenses-input--icon { padding-right: 36px; }
+.expenses-input:hover, .expenses-select:hover { border-color: var(--text-muted); }
+.expenses-input:focus, .expenses-select:focus { outline: none; border-color: var(--dm-accent); box-shadow: 0 0 0 3px var(--dm-focus); }
 .expenses-input::placeholder { color: var(--text-muted); }
 
-/* Engineer ID auto-filled from the logged-in account (see modules/
-   expenses.js's sessionEngineerId()) — readonly, so it reads as
-   "already known", not just a disabled empty field. */
-.expenses-input[readonly] { background: rgba(255, 255, 255, 0.015); color: var(--text-muted); cursor: default; }
-.expenses-hint--identity { color: var(--accent); padding: 0; font-size: 12.5px; }
+.expenses-input[readonly] { background: var(--surface-field-muted); color: var(--text-secondary); cursor: default; }
+.expenses-input[readonly]:hover { border-color: var(--dm-border-strong); }
+.expenses-hint--identity { color: var(--text-muted); padding: 0; font-size: 12.5px; }
+.expenses-hint--identity i { color: var(--dm-accent); margin-left: 4px; }
 
 .expenses-select {
   padding-left: 32px;
@@ -123,161 +105,131 @@
   background-position: left 12px center;
   cursor: pointer;
 }
-.expenses-select option { background: var(--surface-panel-raised); color: var(--text-primary); }
+.expenses-select option { background: var(--surface-panel); color: var(--text-primary); }
 
-.expenses-load-btn, .expenses-submit-btn { width: 100%; justify-content: center; }
+.expenses-module .expenses-load-btn, .expenses-module .expenses-submit-btn { width: 100%; justify-content: center; }
 
-.expenses-days-box { display: flex; flex-direction: column; gap: 6px; }
+/* Attendance days — a compact grid of toggles instead of a tall list. */
+.expenses-days-head { display: flex; justify-content: space-between; align-items: baseline; }
+.expenses-days-actions { display: flex; gap: 12px; }
+.expenses-link-btn { background: none; border: none; padding: 0; color: var(--dm-accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.expenses-link-btn:hover { text-decoration: underline; }
+
+.expenses-days-box { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.expenses-days-box > .expenses-hint { grid-column: 1 / -1; }
 .expenses-day {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, 0.02);
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--dm-radius-sm);
+  border: 1px solid var(--dm-border-strong);
+  background: var(--surface-field);
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-premium), background var(--duration-fast) var(--ease-premium);
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
-.expenses-day:hover { border-color: var(--line-strong); background: rgba(82, 201, 155, 0.04); }
-.expenses-day input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
-.expenses-day__label { font-size: 13.5px; color: var(--text-primary); }
+.expenses-day:hover { border-color: var(--text-muted); }
+.expenses-day:has(input:checked) { border-color: var(--dm-accent); background: var(--dm-focus); }
+.expenses-day input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--dm-accent); cursor: pointer; flex-shrink: 0; margin: 0; }
+.expenses-day__label { display: flex; flex-direction: column; line-height: 1.3; }
+.expenses-day__date { font-size: 13.5px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.expenses-day__weekday { font-size: 12px; color: var(--text-muted); }
 
-.expenses-hint { color: var(--text-muted); padding: 10px 0; font-size: 13px; }
+.expenses-hint { color: var(--text-muted); padding: 8px 0; font-size: 13.5px; }
 .expenses-hint--danger { color: var(--danger); }
 
 .expenses-summary {
-  padding: 16px 18px;
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  border: 1px solid rgba(82, 201, 155, 0.3);
+  border-radius: var(--dm-radius-sm);
+  border: 1px solid var(--dm-border);
+  background: var(--dm-surface-head);
 }
-.expenses-summary-row { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--text-muted); margin-bottom: 6px; }
-.expenses-summary-row:last-child { margin-bottom: 0; }
-.expenses-summary-val { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--accent-hover); }
+.expenses-summary-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; font-size: 14px; color: var(--text-secondary); }
+.expenses-summary-row + .expenses-summary-row { border-top: 1px solid var(--dm-border); }
+.expenses-summary-val { font-size: 15px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.expenses-summary-row--total .expenses-summary-val { color: var(--dm-accent); font-size: 17px; }
 
-.expenses-divider { height: 1px; background: linear-gradient(90deg, transparent, var(--line-strong), transparent); }
+.expenses-divider { height: 1px; background: var(--dm-border); }
 
-.expenses-transport-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.expenses-transport-row span { flex: 1; font-size: 13px; color: var(--text-muted); }
-.expenses-transport-row .expenses-input { width: 130px; flex: 0 0 auto; }
+.expenses-transport-row { display: flex; align-items: center; gap: 12px; }
+.expenses-transport-row + .expenses-transport-row { margin-top: 8px; }
+.expenses-transport-row span { flex: 1; font-size: 13.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.expenses-transport-row .expenses-input { width: 140px; flex: 0 0 auto; }
 
 .expenses-date-row { display: flex; gap: 8px; }
 .expenses-date-row .expenses-input { flex: 1; }
 
 .expenses-success, .expenses-error {
-  padding: 14px 18px;
-  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--dm-radius-sm);
+  font-size: 14px;
   font-weight: 600;
-  text-align: center;
 }
-.expenses-success { background: var(--success-soft); border: 1px solid rgba(82, 201, 155, 0.3); color: var(--success); }
-.expenses-error { background: var(--danger-soft); border: 1px solid rgba(224, 122, 106, 0.3); color: var(--danger); }
+.expenses-success { background: var(--success-soft); color: var(--success); }
+.expenses-error { background: var(--danger-soft); color: var(--danger-text); }
 
 .expenses-pdf-link {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
-  padding: 12px 22px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-gradient);
-  color: #04140f;
-  font-weight: 700;
+  margin-top: 12px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--dm-radius-sm);
+  background: var(--dm-accent);
+  color: var(--dm-on-accent);
+  font-weight: 600;
   text-decoration: none;
   font-size: 14px;
-  transition: transform var(--duration-fast) var(--ease-premium), box-shadow var(--duration-fast) var(--ease-premium);
 }
-.expenses-pdf-link:hover { transform: translateY(-2px); box-shadow: 0 12px 35px rgba(58, 150, 120, 0.35); }
+.expenses-pdf-link:hover { background: var(--dm-accent-strong); }
 
 /* ---------------------------------------------------------------------
    3. REPORT VIEW
 --------------------------------------------------------------------- */
+#expensesReportView:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+
 .expenses-report-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.expenses-filter-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.expenses-filter-row .expenses-select { width: auto; min-width: 150px; }
+.expenses-filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.expenses-filter-row .expenses-select { width: auto; min-width: 160px; }
 
-.expenses-kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
-.expenses-kpi {
-  position: relative;
+/* One bar split by rules, rather than six floating tiles. */
+.expenses-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-radius: var(--dm-radius);
+  border: 1px solid var(--dm-border);
+  background: var(--dm-surface);
+  box-shadow: var(--dm-shadow);
+}
+.expenses-kpi { padding: 14px 18px; min-width: 0; }
+.expenses-kpi + .expenses-kpi { border-right: 1px solid var(--dm-border); }
+.expenses-kpi__label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); margin-bottom: 4px; white-space: nowrap; }
+.expenses-kpi__value { display: block; font-size: 22px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.expenses-kpi--primary .expenses-kpi__value { color: var(--dm-accent); }
+
+.expenses-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.expenses-dot--living { background: var(--success); }
+.expenses-dot--transport { background: var(--module-expenses); }
+.expenses-dot--electricity { background: var(--harvest-gold); }
+
+.expenses-table-wrap {
+  border-radius: var(--dm-radius);
+  border: 1px solid var(--dm-border);
+  background: var(--dm-surface);
+  box-shadow: var(--dm-shadow);
   overflow: hidden;
-  padding: 16px;
-  text-align: center;
-  border-radius: var(--card-radius);
-  border: var(--card-border);
-  background: var(--card-bg);
-  box-shadow: var(--card-shadow);
-  transition: transform var(--duration-base) var(--ease-premium), border-color var(--duration-base) var(--ease-premium), box-shadow var(--duration-base) var(--ease-premium);
 }
-.expenses-kpi::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 50% -10%, rgba(82, 201, 155, 0.14), transparent 60%);
-  pointer-events: none;
-}
-.expenses-kpi:hover { transform: translateY(-3px); border-color: rgba(82, 201, 155, 0.28); box-shadow: 0 22px 44px rgba(0, 0, 0, 0.26); }
 
-.expenses-kpi__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  margin-bottom: 10px;
-  background: var(--module-expenses-soft);
-  color: var(--module-expenses);
-  font-size: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-.expenses-kpi__icon--living { background: var(--success-soft); color: var(--success); }
-.expenses-kpi__icon--transport { background: var(--module-expenses-soft); color: var(--module-expenses); }
-.expenses-kpi__icon--electricity { background: rgba(227, 181, 103, 0.15); color: var(--harvest-gold); }
+.expenses-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; }
+.expenses-badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+.expenses-badge--living::before { background: var(--success); }
+.expenses-badge--transport::before { background: var(--module-expenses); }
+.expenses-badge--electricity::before { background: var(--harvest-gold); }
 
-.expenses-kpi__label { display: block; font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
-.expenses-kpi__value { display: block; font-family: var(--font-display); font-size: clamp(18px, 2.2vw, 26px); font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-
-.expenses-table-wrap { border-radius: var(--card-radius); border: var(--card-border); background: var(--card-bg); overflow: auto; }
-.expenses-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.expenses-table th {
-  padding: 12px 14px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--module-expenses);
-  background: rgba(82, 201, 155, 0.05);
-  border-bottom: 1px solid var(--line-soft);
-  white-space: nowrap;
-  text-align: center;
-}
-.expenses-table td { padding: 10px 14px; color: var(--text-primary); white-space: nowrap; text-align: center; border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
-.expenses-table tr:last-child td { border-bottom: none; }
-.expenses-table tr:hover td { background: rgba(82, 201, 155, 0.03); }
-
-.expenses-muted { color: var(--text-muted); }
-.expenses-center { text-align: center; }
-.expenses-num { font-weight: 700; color: var(--accent-hover); font-family: var(--font-mono); }
-.expenses-num--lg { font-size: 14px; }
-
-.expenses-badge { display: inline-block; padding: 3px 10px; border-radius: var(--radius-pill); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
-.expenses-badge--living { background: var(--success-soft); color: var(--success); border: 1px solid rgba(82, 201, 155, 0.28); }
-.expenses-badge--transport { background: var(--module-expenses-soft); color: var(--module-expenses); border: 1px solid rgba(139, 147, 232, 0.32); }
-.expenses-badge--electricity { background: rgba(227, 181, 103, 0.12); color: var(--harvest-gold); border: 1px solid rgba(227, 181, 103, 0.28); }
-.expenses-badge--other { background: rgba(148, 163, 184, 0.1); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.22); }
-
-.expenses-state-msg { text-align: center; padding: 40px 12px; color: var(--text-muted); font-size: 13.5px; }
-
-.expenses-cards { display: flex; flex-direction: column; gap: 14px; }
-.expenses-report-card:hover { transform: translateY(-2px); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.24); }
-.expenses-report-card__top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 8px; }
-.expenses-report-card__name { font-weight: 700; font-size: 14px; color: var(--text-primary); }
-.expenses-report-card__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
-.expenses-report-card__label { display: block; font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
-.expenses-report-card__value { display: block; font-size: 13px; color: var(--text-primary); }
-.expenses-report-card__value--big { font-size: 16px; font-weight: 700; color: var(--accent-hover); }
+.expenses-state-msg { text-align: center; padding: 40px 12px; color: var(--text-muted); font-size: 14px; }
 
 /* ---------------------------------------------------------------------
    4. LOADER
@@ -286,37 +238,45 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.45);
   display: none;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
-.expenses-spinner { width: 52px; height: 52px; position: relative; }
-.expenses-spinner::before, .expenses-spinner::after { content: ''; position: absolute; border-radius: 50%; border: 3px solid transparent; }
-.expenses-spinner::before { inset: 0; border-top-color: var(--accent); animation: expenses-spin 0.8s linear infinite; }
-.expenses-spinner::after { inset: 7px; border-top-color: var(--harvest-gold); animation: expenses-spin 1.2s linear infinite reverse; }
+.expenses-spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #ffffff;
+  animation: expenses-spin 0.8s linear infinite;
+}
 @keyframes expenses-spin { to { transform: rotate(360deg); } }
-.expenses-loader-text { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.04em; color: var(--text-secondary); }
+.expenses-loader-text { font-size: 14px; font-weight: 500; color: #ffffff; }
 
 /* ---------------------------------------------------------------------
    5. RESPONSIVE
 --------------------------------------------------------------------- */
-@media (max-width: 767px) {
-  .expenses-table-wrap--desktop { display: none; }
-  .expenses-cards--mobile { display: flex; }
-}
-@media (min-width: 768px) {
-  .expenses-cards--mobile { display: none; }
+@media (max-width: 1100px) {
+  .expenses-kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .expenses-kpi:nth-child(4) { border-right: none; }
+  .expenses-kpi:nth-child(n + 4) { border-top: 1px solid var(--dm-border); }
 }
 
 @media (max-width: 640px) {
+  .expenses-card { padding: 18px; }
+  .expenses-form-row { grid-template-columns: 1fr; }
+  .expenses-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .expenses-kpi:nth-child(4) { border-right: 1px solid var(--dm-border); }
+  .expenses-kpi:nth-child(odd) { border-right: none; }
+  .expenses-kpi:nth-child(n + 3) { border-top: 1px solid var(--dm-border); }
   .expenses-report-toolbar { flex-direction: column; align-items: stretch; }
+  .expenses-filter-row .expenses-select { flex: 1; min-width: 0; }
   .expenses-export-btn { justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .expenses-spinner::before, .expenses-spinner::after { animation: none; }
+  .expenses-spinner { animation-duration: 2s; }
 }

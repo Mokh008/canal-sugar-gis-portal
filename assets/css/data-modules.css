@@ -1,0 +1,186 @@
+/* =====================================================================
+   MK NEXUS — Shared look for the work modules (Rent, Expenses, Attendance,
+   Settings, Org Chart)
+
+   These are everyday work screens, so they get a quiet, flat language
+   instead of the landing page's glow/glass treatment:
+     - Arabic-first type (IBM Plex Sans Arabic), no uppercase/mono labels
+     - flat surfaces with a 1px border; no gradients, glows or hover lifts
+     - one accent colour, used for actions and the active state only
+   Module stylesheets only add layout on top of these primitives.
+
+   Also themes Tabulator (report tables) with the same tokens.
+   ===================================================================== */
+
+.rent-module,
+.expenses-module,
+.attendance-module,
+.settings-module,
+.orgchart-module {
+  --dm-font: 'IBM Plex Sans Arabic', var(--font-body);
+  --dm-surface: rgba(255, 255, 255, 0.03);
+  --dm-surface-head: rgba(255, 255, 255, 0.04);
+  --dm-border: rgba(255, 255, 255, 0.09);
+  --dm-border-strong: rgba(255, 255, 255, 0.16);
+  --dm-row-hover: rgba(255, 255, 255, 0.035);
+  --dm-radius: 10px;
+  --dm-radius-sm: 7px;
+  --dm-shadow: none;
+  --dm-on-accent: #ffffff;
+  --dm-accent: var(--accent);
+  --dm-accent-strong: #2f8366;
+  --dm-focus: rgba(58, 150, 120, 0.28);
+
+  font-family: var(--dm-font);
+  letter-spacing: 0;
+}
+
+body.theme-light .rent-module,
+body.theme-light .expenses-module,
+body.theme-light .attendance-module,
+body.theme-light .settings-module,
+body.theme-light .orgchart-module {
+  --dm-surface: #ffffff;
+  --dm-surface-head: #f6f8f7;
+  --dm-border: #e1e7e4;
+  --dm-border-strong: #c9d3cf;
+  --dm-row-hover: #f4f7f6;
+  --dm-shadow: 0 1px 2px rgba(11, 32, 26, 0.05);
+  --dm-accent: #237a5c;
+  --dm-accent-strong: #1b634a;
+  --dm-focus: rgba(35, 122, 92, 0.18);
+}
+
+/* Everything inside inherits the Arabic face, including form controls
+   (which don't inherit font by default). */
+.rent-module :is(input, select, button, textarea, table),
+.expenses-module :is(input, select, button, textarea, table),
+.attendance-module :is(input, select, button, textarea, table),
+.settings-module :is(input, select, button, textarea, table),
+.orgchart-module :is(input, select, button, textarea, table) {
+  font-family: inherit;
+}
+
+/* ---------------------------------------------------------------------
+   Buttons — flat, no photo texture / shine / lift from the landing .btn
+--------------------------------------------------------------------- */
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn {
+  gap: 8px;
+  padding: 0 16px;
+  height: 40px;
+  border-radius: var(--dm-radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  box-shadow: none;
+  width: auto; /* style.css makes landing .btn full-width on phones */
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn:hover { transform: none; box-shadow: none; }
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn::before { display: none; }
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn i { transform: none !important; font-size: 14px; }
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--dm-focus); }
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn--primary {
+  background: var(--dm-accent);
+  color: var(--dm-on-accent);
+}
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn--primary:hover { background: var(--dm-accent-strong); }
+
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn--ghost {
+  background: var(--dm-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--dm-border-strong);
+  backdrop-filter: none;
+}
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn--ghost:hover { border-color: var(--text-muted); }
+:is(.rent-module, .expenses-module, .attendance-module, .settings-module, .orgchart-module) .btn--ghost i { color: var(--dm-accent); }
+
+/* ---------------------------------------------------------------------
+   Tabulator theme (loaded on top of tabulator_simple.min.css)
+--------------------------------------------------------------------- */
+:is(.rent-module, .expenses-module) .tabulator {
+  font-size: 13.5px;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+}
+:is(.rent-module, .expenses-module) .tabulator .tabulator-header {
+  background: var(--dm-surface-head);
+  border-bottom: 1px solid var(--dm-border);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+:is(.rent-module, .expenses-module) .tabulator .tabulator-header .tabulator-col {
+  background: transparent;
+  border: none;
+}
+:is(.rent-module, .expenses-module) .tabulator .tabulator-header .tabulator-col .tabulator-col-content { padding: 11px 14px; }
+:is(.rent-module, .expenses-module) .tabulator .tabulator-header .tabulator-col.tabulator-sortable:hover { background: var(--dm-row-hover); }
+:is(.rent-module, .expenses-module) .tabulator .tabulator-col-sorter .tabulator-arrow { border-bottom-color: var(--text-muted); }
+:is(.rent-module, .expenses-module) .tabulator .tabulator-col[aria-sort="ascending"] .tabulator-col-sorter .tabulator-arrow { border-bottom-color: var(--dm-accent); }
+:is(.rent-module, .expenses-module) .tabulator .tabulator-col[aria-sort="descending"] .tabulator-col-sorter .tabulator-arrow { border-top-color: var(--dm-accent); }
+
+:is(.rent-module, .expenses-module) .tabulator .tabulator-tableholder { background: transparent; }
+:is(.rent-module, .expenses-module) .tabulator .tabulator-tableholder .tabulator-table { background: transparent; color: var(--text-primary); }
+:is(.rent-module, .expenses-module) .tabulator-row {
+  background: transparent;
+  border-bottom: 1px solid var(--dm-border);
+  min-height: 44px;
+}
+:is(.rent-module, .expenses-module) .tabulator-row.tabulator-row-even { background: transparent; }
+:is(.rent-module, .expenses-module) .tabulator-row.tabulator-selectable:hover,
+:is(.rent-module, .expenses-module) .tabulator-row:hover { background: var(--dm-row-hover); }
+:is(.rent-module, .expenses-module) .tabulator .tabulator-row .tabulator-cell,
+:is(.rent-module, .expenses-module) .tabulator.tabulator-rtl .tabulator-row .tabulator-cell,
+:is(.rent-module, .expenses-module) .tabulator .tabulator-header .tabulator-col,
+:is(.rent-module, .expenses-module) .tabulator.tabulator-rtl .tabulator-header .tabulator-col {
+  border-left: none;
+  border-right: none;
+}
+:is(.rent-module, .expenses-module) .tabulator .tabulator-row .tabulator-cell { padding: 12px 14px; }
+:is(.rent-module, .expenses-module) .tabulator .tabulator-footer .tabulator-row .tabulator-cell { padding: 10px 14px; }
+
+:is(.rent-module, .expenses-module) .tabulator .tabulator-footer {
+  background: var(--dm-surface-head);
+  border-top: 1px solid var(--dm-border);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+/* Tabulator's theme sets the totals row background with !important. */
+:is(.rent-module, .expenses-module) .tabulator .tabulator-footer .tabulator-calcs-holder,
+:is(.rent-module, .expenses-module) .tabulator .tabulator-footer .tabulator-calcs-holder .tabulator-row,
+:is(.rent-module, .expenses-module) .tabulator .tabulator-tableholder .tabulator-table .tabulator-row.tabulator-calcs {
+  background: transparent !important;
+  color: var(--text-primary);
+  border: none;
+}
+:is(.rent-module, .expenses-module) .tabulator .tabulator-placeholder .tabulator-placeholder-contents {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 40px 12px;
+}
+
+/* Collapsed (mobile) rows */
+:is(.rent-module, .expenses-module) .tabulator-row .tabulator-responsive-collapse {
+  border: none;
+  padding: 4px 14px 12px;
+}
+:is(.rent-module, .expenses-module) .tabulator-row .tabulator-responsive-collapse table { font-size: 13px; }
+:is(.rent-module, .expenses-module) .tabulator-row .tabulator-responsive-collapse td { padding: 3px 0 3px 16px; }
+:is(.rent-module, .expenses-module) .tabulator-row .tabulator-responsive-collapse td strong { color: var(--text-muted); font-weight: 500; }
+:is(.rent-module, .expenses-module) .tabulator-responsive-collapse-toggle {
+  background: var(--dm-surface-head);
+  color: var(--text-secondary);
+  border: 1px solid var(--dm-border-strong);
+  border-radius: 6px;
+  width: 22px;
+  height: 22px;
+}
+
+/* Numbers line up in columns */
+.dm-num { font-variant-numeric: tabular-nums; }
+.dm-num--strong { font-weight: 700; }
+.dm-muted { color: var(--text-muted); }
