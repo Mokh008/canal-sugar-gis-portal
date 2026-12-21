@@ -78,11 +78,11 @@ MKNexus.ExpensesModule = (function () {
         <section class="mk-view" id="expensesFormView">
           <div class="mk-panel exp-form">
             <div class="exp-search">
-              <div class="mk-field">
+              <div class="mk-form-field">
                 <label for="expEmpId">رقم المهندس (ID)</label>
                 <input class="d-input" id="expEmpId" type="text" inputmode="numeric" placeholder="مثال: 1001730">
               </div>
-              <div class="mk-field">
+              <div class="mk-form-field">
                 <label for="expMonth">الشهر</label>
                 <select class="d-select" id="expMonth">
                   <option value="">اختر الشهر</option>
@@ -101,14 +101,14 @@ MKNexus.ExpensesModule = (function () {
             </div>
 
             <div class="exp-divider" id="expDividerTransport" hidden></div>
-            <div class="mk-field" id="expTransportSection" hidden>
-              <span class="mk-field__label">مصروفات الانتقال (Transportation)</span>
+            <div class="mk-form-field" id="expTransportSection" hidden>
+              <span class="mk-form-field__label">مصروفات الانتقال (Transportation)</span>
               <div class="exp-transport" id="expTransportBox"></div>
             </div>
 
             <div class="exp-divider" id="expDividerElec" hidden></div>
-            <div class="mk-field" id="expElecSection" hidden>
-              <span class="mk-field__label">فاتورة كهرباء (اختياري)</span>
+            <div class="mk-form-field" id="expElecSection" hidden>
+              <span class="mk-form-field__label">فاتورة كهرباء (اختياري)</span>
               <!-- BUG FIX: this used to also ask for the bill's month
                    separately, even though submitExpenses() below always
                    required it to match the attendance month selected

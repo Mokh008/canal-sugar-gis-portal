@@ -518,3 +518,23 @@
 .app-shell.is-presentation .shell-sidebar,
 .app-shell.is-presentation .shell-header { opacity: 0; pointer-events: none; transform: translateY(-12px); }
 .app-shell.is-presentation .shell-content { padding: 0; }
+/* ---------------------------------------------------------------------
+   LIGHT THEME — the shell's own backdrop, sidebar and header paint fixed
+   dark gradients above, so the light tokens (tokens.css) alone left dark
+   text on a dark page. The harvest photo stays dark-theme only: washed
+   out enough for dark text to read on, it is just noise.
+--------------------------------------------------------------------- */
+body.theme-light .app-shell {
+  --button-bg: rgba(11, 32, 26, 0.04);
+  --button-pressed-bg: rgba(11, 32, 26, 0.08);
+  background: var(--surface-void);
+}
+body.theme-light .app-shell__body,
+body.theme-light .shell-content { background: transparent; }
+body.theme-light .shell-sidebar,
+body.theme-light .shell-header { background-color: var(--surface-panel); background-image: none; }
+body.theme-light .shell-sidebar__brand { border-bottom-color: var(--line-soft); }
+body.theme-light .shell-nav-item.is-active { box-shadow: none; }
+body.theme-light :is(.shell-nav-item:not(.is-active):hover, .shell-nav-item:not(.is-active) .shell-nav-item__icon, .shell-nav-item.is-search-match,
+  .shell-profile__menu-item:hover, .shell-collapse-btn:hover) { background-color: rgba(11, 32, 26, 0.05); }
+body.theme-light :is(.shell-notif__panel, .shell-profile__panel) { border-color: var(--line-soft); }

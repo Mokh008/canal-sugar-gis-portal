@@ -121,7 +121,7 @@ MKNexus.RentModule = (function () {
 
         <section class="mk-view" id="rentPayView">
           <div class="mk-panel rent-search">
-            <div class="mk-field">
+            <div class="mk-form-field">
               <label for="rentEngineerId">رقم المهندس (ID)</label>
               <input class="d-input" id="rentEngineerId" type="text" placeholder="مثال: 1001777" inputmode="numeric">
             </div>
