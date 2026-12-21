@@ -7,8 +7,9 @@ window.MKNexus = window.MKNexus || {};
    api/rent-config.js's header comment.
 
    Differences from the source site, by design:
-     - Visual identity now follows MK Nexus's tokens (tokens.css) instead
-       of the source's own teal/indigo mk-theme.css.
+     - Visual identity: daisyUI components ("d-" classes) in the portal
+       colours (assets/css/ui-theme.css, .mk-ui) and AG Grid for the tables
+       (core/ui/data-grid.js); cards replace the tables on phones.
      - The admin Report view is gated on the shell's own logged-in session
        (MKNexus.Access.canViewReports() — Admin, or anyone the Org Chart
        makes an administration manager / sector head) instead of a
@@ -24,8 +25,8 @@ window.MKNexus = window.MKNexus || {};
    report filters/tabs/export — is a straight port. */
 MKNexus.RentModule = (function () {
   let containerEl = null;
-  let engineerInput, engineerHintEl, printMonthSelect, payResultEl, payViewEl, reportViewEl, tabsEl,
-    reportHeadEl, reportBodyEl, reportCardsEl, monthFilterEl, statusFilterEl,
+  let rootEl, engineerInput, engineerHintEl, printMonthSelect, payResultEl, payViewEl, reportViewEl, tabsEl,
+    reportMessageEl, reportGridBoxEl, reportCardsEl, monthFilterEl, statusFilterEl,
     exportBtn, loaderEl, loaderTextEl;
 
   let currentEngineerId = null;
@@ -35,6 +36,12 @@ MKNexus.RentModule = (function () {
   let reportFiltered = [];
   let reportActiveTab = 'all';
   let reportLoadedOnce = false;
+  let pickedMonths = {}; // { [position in currentAssets]: "MM-YYYY" } — chosen, not paid yet
+  let payGrid = null;
+  let reportGrid = null;
+  let reportLayout = 'main'; // which columns the report grid currently has
+  let mountId = 0;
+  let settleConfirm = () => {}; // answers the open payment confirmation
 
   /* -------------------------------------------------------------------
      Utilities — shared with Attendance/Expenses via core/utils.js instead
@@ -56,10 +63,6 @@ MKNexus.RentModule = (function () {
   // the manual field exactly as before.
   function sessionEngineerId() {
     return (MKNexus.SessionData?.profile?.engineerId || '').trim();
-  }
-
-  function sanitizeKey(name) {
-    return String(name || '').replace(/\s/g, '_');
   }
 
   function generateMonths(startYear, startMonth, count) {
@@ -91,9 +94,12 @@ MKNexus.RentModule = (function () {
   function daysClass(n) {
     const v = parseInt(n, 10);
     if (Number.isNaN(v)) return '';
-    if (v <= 30) return 'rent-days-crit';
-    if (v <= 90) return 'rent-days-warn';
-    return 'rent-days-ok';
+    if (v <= 30) return 'mk-bad';
+    if (v <= 90) return 'mk-warn';
+    return 'mk-ok';
+  }
+  function daysBadge(n) {
+    return { 'mk-bad': 'd-badge-error', 'mk-warn': 'd-badge-warning', 'mk-ok': 'd-badge-success' }[daysClass(n)] || 'd-badge-neutral';
   }
 
   /* -------------------------------------------------------------------
@@ -101,142 +107,158 @@ MKNexus.RentModule = (function () {
   ------------------------------------------------------------------- */
   function template() {
     return `
-      <div class="rent-module" dir="rtl">
-        <div class="rent-module__header">
-          <div class="rent-module__heading">
-            <span class="type-eyebrow rent-module__eyebrow">RENT OPERATIONS</span>
-            <h1 class="rent-module__title">نظام دفع الإيجارات</h1>
-            <p class="rent-module__subtitle">إدارة عقود ومدفوعات إيجار المكاتب والأراضي</p>
+      <div class="rent-module mk-ui mk-page" dir="rtl">
+        <header class="mk-header">
+          <div>
+            <h1>نظام دفع الإيجارات</h1>
+            <p>إدارة عقود ومدفوعات إيجار المكاتب والأراضي</p>
           </div>
-          <div class="rent-tabs" id="rentTabs" hidden>
-            <button class="rent-tab is-active" type="button" data-tab="pay">دفع الإيجار</button>
-            <button class="rent-tab" type="button" data-tab="report">التقرير الإداري</button>
+          <div class="d-tabs d-tabs-box" id="rentTabs" hidden>
+            <button class="d-tab d-tab-active" type="button" data-tab="pay">دفع الإيجار</button>
+            <button class="d-tab" type="button" data-tab="report">التقرير الإداري</button>
           </div>
-        </div>
+        </header>
 
-        <section class="rent-view" id="rentPayView">
-          <div class="rent-card rent-search-card">
-            <div class="rent-field">
-              <label class="rent-label" for="rentEngineerId">رقم المهندس (ID)</label>
-              <div class="rent-input-wrap">
-                <i class="fa-solid fa-id-card rent-input-icon"></i>
-                <input class="rent-input rent-input--icon" id="rentEngineerId" type="text" placeholder="مثال: 1001777" inputmode="numeric">
-              </div>
-              <div class="rent-hint rent-hint--identity" id="rentEngineerHint" hidden></div>
+        <section class="mk-view" id="rentPayView">
+          <div class="mk-panel rent-search">
+            <div class="mk-field">
+              <label for="rentEngineerId">رقم المهندس (ID)</label>
+              <input class="d-input" id="rentEngineerId" type="text" placeholder="مثال: 1001777" inputmode="numeric">
             </div>
-            <button class="btn btn--primary rent-search-btn" type="button" id="rentLoadBtn">
-              <span>عرض البيانات</span><i class="fa-solid fa-magnifying-glass"></i>
+            <button class="d-btn d-btn-primary" type="button" id="rentLoadBtn">
+              <i class="fa-solid fa-magnifying-glass"></i><span>عرض البيانات</span>
             </button>
+            <div class="mk-hint mk-hint--identity" id="rentEngineerHint" hidden></div>
           </div>
-          <div id="rentPayResult"></div>
+          <div class="mk-view" id="rentPayResult"></div>
         </section>
 
-        <section class="rent-view" id="rentReportView" hidden>
-          <div class="rent-report-toolbar">
-            <div class="rent-filter-row">
-              <select class="rent-select" id="rentMonthFilter"><option value="">اختر الشهر</option></select>
-              <select class="rent-select" id="rentStatusFilter">
+        <section class="mk-view" id="rentReportView" hidden>
+          <div class="mk-toolbar">
+            <div class="mk-filters">
+              <select class="d-select" id="rentMonthFilter" aria-label="الشهر"><option value="">اختر الشهر</option></select>
+              <select class="d-select" id="rentStatusFilter" aria-label="حالة الدفع">
                 <option value="">الكل</option>
-                <option value="paid">دفعوا ✅</option>
-                <option value="unpaid">لم يدفعوا ❌</option>
+                <option value="paid">دفعوا</option>
+                <option value="unpaid">لم يدفعوا</option>
               </select>
             </div>
-            <button class="btn btn--ghost rent-export-btn" type="button" id="rentExportBtn">
-              <i class="fa-solid fa-file-excel"></i><span>تصدير Excel</span>
+            <button class="d-btn" type="button" id="rentExportBtn">
+              <i class="fa-solid fa-file-excel mk-ok"></i><span>تصدير Excel</span>
             </button>
           </div>
 
-          <div class="rent-kpi-strip">
-            <div class="rent-kpi"><span class="rent-kpi__icon"><i class="fa-solid fa-building"></i></span><span class="rent-kpi__label">إجمالي المكاتب</span><span class="rent-kpi__value" id="rentKpiTotal">—</span></div>
-            <div class="rent-kpi"><span class="rent-kpi__icon rent-kpi__icon--success"><i class="fa-solid fa-circle-check"></i></span><span class="rent-kpi__label">دفعوا</span><span class="rent-kpi__value rent-kpi__value--success" id="rentKpiPaid">—</span></div>
-            <div class="rent-kpi"><span class="rent-kpi__icon rent-kpi__icon--danger"><i class="fa-solid fa-circle-xmark"></i></span><span class="rent-kpi__label">لم يدفعوا</span><span class="rent-kpi__value rent-kpi__value--danger" id="rentKpiUnpaid">—</span></div>
-            <div class="rent-kpi"><span class="rent-kpi__icon"><i class="fa-solid fa-sack-dollar"></i></span><span class="rent-kpi__label">إجمالي المدفوع</span><span class="rent-kpi__value" id="rentKpiPaidAmt">—</span></div>
-            <div class="rent-kpi"><span class="rent-kpi__icon rent-kpi__icon--danger"><i class="fa-solid fa-hand-holding-dollar"></i></span><span class="rent-kpi__label">المتبقي للتحصيل</span><span class="rent-kpi__value rent-kpi__value--danger" id="rentKpiUnpaidAmt">—</span></div>
+          <div class="mk-stats" id="rentStats">
+            <div class="d-stat is-wide"><div class="d-stat-figure"><i class="fa-solid fa-building"></i></div><div class="d-stat-title">إجمالي المكاتب</div><div class="d-stat-value" id="rentKpiTotal">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure mk-ok"><i class="fa-solid fa-circle-check"></i></div><div class="d-stat-title">دفعوا</div><div class="d-stat-value mk-ok" id="rentKpiPaid">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure mk-bad"><i class="fa-solid fa-circle-xmark"></i></div><div class="d-stat-title">لم يدفعوا</div><div class="d-stat-value mk-bad" id="rentKpiUnpaid">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure"><i class="fa-solid fa-sack-dollar"></i></div><div class="d-stat-title">إجمالي المدفوع</div><div class="d-stat-value" id="rentKpiPaidAmt">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure mk-bad"><i class="fa-solid fa-hand-holding-dollar"></i></div><div class="d-stat-title">المتبقي للتحصيل</div><div class="d-stat-value mk-bad" id="rentKpiUnpaidAmt">—</div></div>
           </div>
 
-          <div class="rent-tabs rent-tabs--report">
-            <button class="rent-tab is-active" type="button" data-report-tab="all">الكل</button>
-            <button class="rent-tab" type="button" data-report-tab="paid">دفعوا ✅</button>
-            <button class="rent-tab" type="button" data-report-tab="unpaid">لم يدفعوا ❌</button>
-            <button class="rent-tab" type="button" data-report-tab="offices">مكاتب غير مدفوعة</button>
+          <div class="d-tabs d-tabs-box">
+            <button class="d-tab d-tab-active" type="button" data-report-tab="all">الكل</button>
+            <button class="d-tab" type="button" data-report-tab="paid">دفعوا</button>
+            <button class="d-tab" type="button" data-report-tab="unpaid">لم يدفعوا</button>
+            <button class="d-tab" type="button" data-report-tab="offices">مكاتب غير مدفوعة</button>
           </div>
 
-          <div class="rent-table-wrap rent-table-wrap--desktop">
-            <table class="rent-table">
-              <thead><tr id="rentReportHead"></tr></thead>
-              <tbody id="rentReportBody"><tr><td class="rent-state-msg" colspan="11">اختر شهراً لعرض البيانات</td></tr></tbody>
-            </table>
-          </div>
-          <div class="rent-cards rent-cards--mobile" id="rentReportCards"></div>
+          <div class="mk-panel mk-message" id="rentReportMessage">اختر شهراً لعرض البيانات</div>
+          <div class="mk-grid-box" id="rentReportGridBox"><div id="rentReportGrid"></div></div>
+          <div class="mk-cards" id="rentReportCards"></div>
         </section>
 
-        <div class="rent-loader" id="rentLoader">
-          <div class="rent-spinner"></div>
-          <div class="rent-loader-text" id="rentLoaderText">جاري التنفيذ...</div>
+        <div class="mk-loader" id="rentLoader" role="status">
+          <div class="mk-panel mk-loader__box">
+            <span class="d-loading d-loading-spinner"></span>
+            <span id="rentLoaderText">جاري التنفيذ...</span>
+          </div>
         </div>
+
+        <dialog class="d-modal mk-dialog" id="rentConfirm" aria-labelledby="rentConfirmTitle">
+          <div class="d-modal-box">
+            <h2 id="rentConfirmTitle">تأكيد الدفع</h2>
+            <p id="rentConfirmText"></p>
+            <form method="dialog" class="d-modal-action">
+              <button class="d-btn d-btn-primary" value="ok">تأكيد الدفع</button>
+              <button class="d-btn d-btn-ghost" value="">إلغاء</button>
+            </form>
+          </div>
+        </dialog>
       </div>`;
   }
 
   /* -------------------------------------------------------------------
      Pay view
   ------------------------------------------------------------------- */
-  function assetRowHtml(item) {
-    const key = sanitizeKey(item.assetName);
-    const dc = daysClass(item.remainingDays);
-    return `
-      <tr data-asset-key="${escapeHtml(key)}">
-        <td>${escapeHtml(item.assetName)}</td>
-        <td>${escapeHtml(item.location)}</td>
-        <td>${escapeHtml(item.assetType)}</td>
-        <td>${escapeHtml(item.monthlyRent)}</td>
-        <td>${formatDate(item.contractStart)}</td>
-        <td>${formatDate(item.contractEnd)}</td>
-        <td class="${dc}">${escapeHtml(item.remainingDays)}</td>
-        <td class="rent-owner-cell">${escapeHtml(item.ownerName)}</td>
-        <td>${monthSelectHtml(currentPaidMonths[item.assetName])}</td>
-        <td><button class="btn btn--primary rent-pay-btn" type="button" data-role="pay">دفع</button></td>
-      </tr>`;
-  }
-
-  function assetCardHtml(item) {
-    const key = sanitizeKey(item.assetName);
-    const dc = daysClass(item.remainingDays);
-    const remaining = parseInt(item.remainingDays, 10);
-    const daysLabel = remaining > 0 ? `${escapeHtml(item.remainingDays)} يوم متبقي` : 'منتهي';
-    return `
-      <div class="rent-card rent-asset-card" data-asset-key="${escapeHtml(key)}">
-        <div class="rent-asset-card__header">
-          <div class="rent-asset-card__name">${escapeHtml(item.assetName)}</div>
-          <div class="rent-asset-card__days ${dc}">${daysLabel}</div>
-        </div>
-        <div class="rent-asset-card__info">
-          <div><span class="rent-asset-card__label">الموقع</span><span class="rent-asset-card__value">${escapeHtml(item.location)}</span></div>
-          <div><span class="rent-asset-card__label">النوع</span><span class="rent-asset-card__value">${escapeHtml(item.assetType)}</span></div>
-          <div><span class="rent-asset-card__label">الإيجار الشهري</span><span class="rent-asset-card__value rent-asset-card__value--amount">${escapeHtml(item.monthlyRent)}</span></div>
-          <div><span class="rent-asset-card__label">المالك</span><span class="rent-asset-card__value rent-owner-cell">${escapeHtml(item.ownerName)}</span></div>
-          <div><span class="rent-asset-card__label">بداية العقد</span><span class="rent-asset-card__value">${formatDate(item.contractStart)}</span></div>
-          <div><span class="rent-asset-card__label">نهاية العقد</span><span class="rent-asset-card__value">${formatDate(item.contractEnd)}</span></div>
-        </div>
-        <div class="rent-asset-card__divider"></div>
-        <div class="rent-asset-card__actions">
-          <span class="rent-asset-card__label">اختر الشهر وادفع</span>
-          ${monthSelectHtml(currentPaidMonths[item.assetName])}
-          <button class="btn btn--primary rent-pay-btn" type="button" data-role="pay">💳 دفع الإيجار</button>
-        </div>
-      </div>`;
-  }
-
-  // Months already in getAssets()'s paidMonths[assetName] are shown
-  // disabled/marked instead of only surfacing as a "already paid" alert
-  // after the fact — the backend already knows this before the user picks.
-  function monthSelectHtml(paidList) {
-    const paidSet = new Set(paidList || []);
-    return `<select class="rent-select rent-month-select" data-role="month">
+  // The table row and the phone card of the same asset both carry its
+  // position in currentAssets (data-asset), and the month picked in either
+  // is kept in pickedMonths — the grid may redraw a row at any time (sort,
+  // filter), so the <select> itself can't be the only place it lives.
+  function monthSelectHtml(index) {
+    const paidSet = new Set(currentPaidMonths[currentAssets[index].assetName] || []);
+    const picked = pickedMonths[index] || '';
+    // Months already in getAssets()'s paidMonths[assetName] are shown
+    // disabled/marked instead of only surfacing as a "already paid" alert
+    // after the fact — the backend already knows this before the user picks.
+    return `<select class="d-select d-select-sm rent-month" data-role="month" data-asset="${index}" aria-label="اختر الشهر">
       <option value="">اختر الشهر</option>
       ${MONTHS_LIST.map((m) => (paidSet.has(m)
     ? `<option value="${m}" disabled>${m} ✓ مدفوع</option>`
-    : `<option value="${m}">${m}</option>`)).join('')}
+    : `<option value="${m}"${m === picked ? ' selected' : ''}>${m}</option>`)).join('')}
     </select>`;
+  }
+
+  function payButtonHtml(index, label) {
+    return `<button class="d-btn d-btn-primary d-btn-sm rent-pay" type="button" data-role="pay" data-asset="${index}">${label}</button>`;
+  }
+
+  function payColumns() {
+    const { compareNumbers } = MKNexus.DataGrid;
+    const byDate = (a, b) => (new Date(a || 0)) - (new Date(b || 0));
+    const date = (field, headerName) => ({
+      field, headerName, minWidth: 120, comparator: byDate,
+      valueFormatter: (p) => formatDate(p.value),
+      filterValueGetter: (p) => formatDate(p.data[field]),
+    });
+    return [
+      { field: 'assetName', headerName: 'المكتب', minWidth: 150, cellClass: 'mk-cell-strong' },
+      { field: 'location', headerName: 'الموقع' },
+      { field: 'assetType', headerName: 'النوع', minWidth: 90 },
+      { field: 'monthlyRent', headerName: 'الإيجار', minWidth: 100, cellClass: 'mk-cell-num', filter: 'agNumberColumnFilter', comparator: compareNumbers },
+      date('contractStart', 'بداية'),
+      date('contractEnd', 'نهاية'),
+      { field: 'remainingDays', headerName: 'المتبقي', minWidth: 100, filter: 'agNumberColumnFilter', comparator: compareNumbers, cellClass: (p) => ['mk-cell-num', daysClass(p.value)].filter(Boolean) },
+      { field: 'ownerName', headerName: 'المالك', minWidth: 140 },
+      // Pinned: on a narrow screen the other columns scroll under these two
+      // instead of pushing the pay button out of view.
+      { colId: 'month', headerName: 'الشهر', pinned: 'left', width: 160, minWidth: 160, flex: 0, sortable: false, filter: false, cellRenderer: (p) => monthSelectHtml(p.data.index) },
+      { colId: 'pay', headerName: 'الدفع', pinned: 'left', width: 125, minWidth: 125, flex: 0, sortable: false, filter: false, cellRenderer: (p) => payButtonHtml(p.data.index, 'دفع') },
+    ];
+  }
+
+  function assetCardHtml(item, index) {
+    const remaining = parseInt(item.remainingDays, 10);
+    const daysLabel = remaining > 0 ? `${escapeHtml(item.remainingDays)} يوم متبقي` : 'منتهي';
+    return `
+      <article class="mk-panel mk-card">
+        <div class="mk-card__top">
+          <div class="mk-card__name">${escapeHtml(item.assetName)}</div>
+          <span class="d-badge d-badge-soft ${daysBadge(item.remainingDays)}">${daysLabel}</span>
+        </div>
+        <dl class="mk-card__grid">
+          <div><dt>الموقع</dt><dd>${escapeHtml(item.location)}</dd></div>
+          <div><dt>النوع</dt><dd>${escapeHtml(item.assetType)}</dd></div>
+          <div><dt>الإيجار الشهري</dt><dd class="is-amount">${escapeHtml(item.monthlyRent)}</dd></div>
+          <div><dt>المالك</dt><dd>${escapeHtml(item.ownerName)}</dd></div>
+          <div><dt>بداية العقد</dt><dd>${formatDate(item.contractStart)}</dd></div>
+          <div><dt>نهاية العقد</dt><dd>${formatDate(item.contractEnd)}</dd></div>
+        </dl>
+        <div class="rent-card-pay">
+          ${monthSelectHtml(index)}
+          ${payButtonHtml(index, 'دفع الإيجار')}
+        </div>
+      </article>`;
   }
 
   // BUG FIX: printReceipts only ever needs { engineerId, month } — it was
@@ -257,34 +279,42 @@ MKNexus.RentModule = (function () {
 
   function printMonthOptionsHtml() {
     const months = paidMonthsUnion();
-    return '<option value="">اختر شهر الإيصال</option>' + months.map((m) => `<option value="${m}">${m}</option>`).join('');
+    return '<option value="">اختر شهر الإيصال</option>' + months.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+  }
+
+  function destroyPayGrid() {
+    if (payGrid) payGrid.destroy();
+    payGrid = null;
   }
 
   function renderResults(data, paidMonths) {
     currentAssets = Array.isArray(data) ? data : [];
     currentPaidMonths = paidMonths || {};
+    pickedMonths = {};
+    destroyPayGrid();
+    printMonthSelect = null;
     if (!currentAssets.length) {
-      payResultEl.innerHTML = '<div class="rent-empty"><i class="fa-regular fa-folder-open"></i><p>لا توجد بيانات</p></div>';
+      payResultEl.innerHTML = '<div class="mk-panel mk-message"><i class="fa-regular fa-folder-open"></i>لا توجد بيانات</div>';
       animateIn(payResultEl);
       return;
     }
     payResultEl.innerHTML = `
-      <div class="rent-print-row" id="rentPrintRow">
-        <select class="rent-select" id="rentPrintMonth">${printMonthOptionsHtml()}</select>
-        <button class="btn btn--ghost rent-print-btn" type="button" id="rentPrintBtn">
-          <i class="fa-solid fa-print"></i><span>تحميل ملف الإيصالات</span>
-        </button>
+      <div class="mk-toolbar">
+        <strong>المكاتب والعقود (${currentAssets.length})</strong>
+        <div class="mk-filters">
+          <select class="d-select" id="rentPrintMonth" aria-label="شهر الإيصال">${printMonthOptionsHtml()}</select>
+          <button class="d-btn" type="button" id="rentPrintBtn">
+            <i class="fa-solid fa-print"></i><span>تحميل ملف الإيصالات</span>
+          </button>
+        </div>
       </div>
-      <div class="rent-table-wrap rent-table-wrap--desktop">
-        <table class="rent-table">
-          <thead><tr>
-            <th>المكتب</th><th>الموقع</th><th>النوع</th><th>الإيجار</th><th>بداية</th>
-            <th>نهاية</th><th>المتبقي</th><th>المالك</th><th>الشهر</th><th>الدفع</th>
-          </tr></thead>
-          <tbody>${currentAssets.map(assetRowHtml).join('')}</tbody>
-        </table>
-      </div>
-      <div class="rent-cards rent-cards--mobile">${currentAssets.map(assetCardHtml).join('')}</div>`;
+      <div class="mk-grid-box"><div id="rentPayGrid"></div></div>
+      <div class="mk-cards">${currentAssets.map(assetCardHtml).join('')}</div>`;
+    payGrid = MKNexus.DataGrid.create(document.getElementById('rentPayGrid'), {
+      columns: payColumns(), pageSize: 0, rowHeight: 54, popupParent: rootEl,
+    });
+    rootEl.classList.toggle('mk-no-grid', !payGrid);
+    if (payGrid) payGrid.setRows(currentAssets.map((item, index) => ({ ...item, index })));
     printMonthSelect = document.getElementById('rentPrintMonth');
     animateIn(payResultEl);
   }
@@ -293,21 +323,34 @@ MKNexus.RentModule = (function () {
     const id = engineerInput.value.trim();
     if (!id) { MKNexus.Toast.warning('أدخل رقم المهندس'); return; }
     const loadBtn = document.getElementById('rentLoadBtn');
+    const myMount = mountId; // the answer is ignored if the user left the module meanwhile
     currentEngineerId = id;
     showLoader('جاري تحميل البيانات...');
     if (loadBtn) loadBtn.disabled = true; // prevents overlapping/racing getAssets() calls (Enter + click, or a double-click)
     MKNexus.RentApi.getAssets(id)
-      .then(({ assets, paidMonths }) => { hideLoader(); renderResults(assets, paidMonths); })
-      .catch((error) => { hideLoader(); MKNexus.Toast.error(error.message || 'خطأ في الاتصال'); })
+      .then(({ assets, paidMonths }) => { if (myMount !== mountId) return; hideLoader(); renderResults(assets, paidMonths); })
+      .catch((error) => { if (myMount !== mountId) return; hideLoader(); MKNexus.Toast.error(error.message || 'خطأ في الاتصال'); })
       .finally(() => { if (loadBtn) loadBtn.disabled = false; });
   }
 
-  function handlePay(btn) {
-    const row = btn.closest('[data-asset-key]');
-    const key = row?.dataset.assetKey;
-    const item = currentAssets.find((a) => sanitizeKey(a.assetName) === key);
-    const select = row?.querySelector('[data-role="month"]');
-    const month = select?.value;
+  // Resolves true only for the confirm button. The answer is taken from the
+  // button press (see bindPayView), not from the dialog's "close" event:
+  // that one fires late, so it could answer the *next* question. Opening
+  // again settles any question left hanging (Escape) as a no, so one press
+  // can never confirm two payments.
+  function askToConfirm(item, month) {
+    settleConfirm(false);
+    document.getElementById('rentConfirmText').textContent = `تأكيد دفع إيجار "${item.assetName}" عن شهر ${month}؟ لا يمكن التراجع بعد التسجيل.`;
+    return new Promise((resolve) => {
+      settleConfirm = resolve;
+      document.getElementById('rentConfirm').showModal();
+    });
+  }
+
+  async function handlePay(btn) {
+    const index = Number(btn.dataset.asset);
+    const item = currentAssets[index];
+    const month = pickedMonths[index];
     if (!item) return;
     if (!month) { MKNexus.Toast.warning('اختر الشهر'); return; }
 
@@ -316,28 +359,31 @@ MKNexus.RentModule = (function () {
     // wrong month picked by mistake became a real financial record with
     // no way to cancel it. One extra step for a state that can't be
     // undone is worth the friction.
-    const confirmed = window.confirm(`تأكيد دفع إيجار "${item.assetName}" عن شهر ${month}؟`);
-    if (!confirmed) return;
+    const myMount = mountId;
+    const engineerId = currentEngineerId;
+    if (!(await askToConfirm(item, month)) || myMount !== mountId) return;
 
     const originalLabel = btn.textContent;
     btn.disabled = true;
     showLoader('جاري تسجيل الدفع...');
-    MKNexus.RentApi.confirmPayment({ engineerId: currentEngineerId, assetName: item.assetName, month })
+    MKNexus.RentApi.confirmPayment({ engineerId, assetName: item.assetName, month })
       .then(() => {
+        if (myMount !== mountId) return;
         hideLoader();
         if (!currentPaidMonths[item.assetName]) currentPaidMonths[item.assetName] = [];
         currentPaidMonths[item.assetName].push(month);
 
         // The same asset renders in BOTH the desktop table row and the
-        // mobile card (same data-asset-key, only one visible at a time via
-        // CSS) — updating only the clicked one used to leave the other
-        // still offering to pay an already-paid month if the viewport
-        // crossed the 768px breakpoint afterward. Mark it paid in-place in
-        // both so the same asset can still pay a *different* month next.
-        payResultEl.querySelectorAll(`[data-asset-key="${CSS.escape(key)}"] [data-role="month"]`).forEach((sel) => {
+        // mobile card (only one visible at a time via CSS). Mark the month
+        // paid in-place in both so the same asset can still pay a
+        // *different* month next, whichever layout is showing.
+        payResultEl.querySelectorAll('[data-role="month"]').forEach((sel) => {
+          const at = Number(sel.dataset.asset);
+          if (currentAssets[at]?.assetName !== item.assetName) return;
           const paidOption = Array.from(sel.options).find((o) => o.value === month);
           if (paidOption) { paidOption.disabled = true; paidOption.textContent = `${month} ✓ مدفوع`; }
           sel.value = '';
+          delete pickedMonths[at];
         });
 
         // Refresh the print-month list with the just-paid month included,
@@ -358,8 +404,8 @@ MKNexus.RentModule = (function () {
         }, 1600);
       })
       .catch((error) => {
-        hideLoader();
         btn.disabled = false;
+        if (myMount === mountId) hideLoader();
         MKNexus.Toast.error(error.message || 'خطأ أثناء الدفع');
       });
   }
@@ -381,6 +427,14 @@ MKNexus.RentModule = (function () {
   function bindPayView() {
     document.getElementById('rentLoadBtn').addEventListener('click', loadData);
     engineerInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadData(); });
+    document.getElementById('rentConfirm').addEventListener('submit', (e) => settleConfirm(e.submitter?.value === 'ok'));
+    payResultEl.addEventListener('change', (e) => {
+      if (!e.target.matches('[data-role="month"]')) return;
+      const { value, dataset: { asset } } = e.target;
+      pickedMonths[Number(asset)] = value;
+      // Keep the table row and the card on the same month.
+      payResultEl.querySelectorAll(`[data-role="month"][data-asset="${asset}"]`).forEach((sel) => { sel.value = value; });
+    });
     payResultEl.addEventListener('click', (e) => {
       if (e.target.closest('#rentPrintBtn')) { handlePrintReceipts(); return; }
       const payBtn = e.target.closest('[data-role="pay"]');
@@ -420,73 +474,98 @@ MKNexus.RentModule = (function () {
     document.getElementById('rentKpiUnpaidAmt').textContent = fmtNumber(unpaid.reduce((s, r) => s + (Number(r.monthlyRent) || 0), 0));
   }
 
-  function setReportHead(cols) {
-    reportHeadEl.innerHTML = cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
+  function statusBadge(status) {
+    return status === 'paid'
+      ? '<span class="d-badge d-badge-soft d-badge-success">دفع</span>'
+      : '<span class="d-badge d-badge-soft d-badge-error">لم يدفع</span>';
+  }
+
+  // paidAt arrives as "dd/MM/yyyy" text — reordered so it sorts by date.
+  function dayKey(value) {
+    return String(value || '').split('/').reverse().join('-');
+  }
+
+  function reportColumns(layout) {
+    const { INDEX_COLUMN, compareNumbers } = MKNexus.DataGrid;
+    const rent = {
+      field: 'monthlyRent', headerName: 'الإيجار الشهري', minWidth: 130, cellClass: 'mk-cell-num',
+      filter: 'agNumberColumnFilter', comparator: compareNumbers, valueFormatter: (p) => fmtNumber(p.value),
+    };
+    const month = { field: 'month', headerName: 'الشهر', comparator: MKNexus.Utils.compareMonthKeys };
+    if (layout === 'offices') {
+      return [
+        INDEX_COLUMN,
+        { field: 'assetName', headerName: 'اسم المكتب', minWidth: 160, cellClass: ['mk-cell-strong', 'mk-bad'] },
+        { field: 'location', headerName: 'الموقع' },
+        { field: 'assetType', headerName: 'النوع' },
+        rent,
+        { field: 'ownerName', headerName: 'المالك', minWidth: 150 },
+        { field: 'engineerName', headerName: 'المهندس المسؤول', minWidth: 160 },
+        month,
+      ];
+    }
+    return [
+      INDEX_COLUMN,
+      { field: 'engineerId', headerName: 'رقم المهندس', minWidth: 120, cellClass: 'mk-cell-muted' },
+      { field: 'engineerName', headerName: 'اسم المهندس', minWidth: 160 },
+      { field: 'assetName', headerName: 'اسم المكتب', minWidth: 160, cellClass: 'mk-cell-strong' },
+      { field: 'location', headerName: 'الموقع' },
+      rent,
+      month,
+      { field: 'status', headerName: 'الحالة', filterValueGetter: (p) => (p.data.status === 'paid' ? 'دفع' : 'لم يدفع'), cellRenderer: (p) => statusBadge(p.value) },
+      { field: 'paidAt', headerName: 'تاريخ الدفع', minWidth: 125, cellClass: 'mk-cell-muted', comparator: (a, b) => dayKey(a).localeCompare(dayKey(b)) },
+    ];
+  }
+
+  // One message for both layouts: loading problems used to be written into
+  // the desktop table only, so on a phone the report just looked blank.
+  function showReportMessage(text) {
+    reportMessageEl.textContent = text || '';
+    reportMessageEl.hidden = !text;
+    reportGridBoxEl.hidden = !!text;
+    reportCardsEl.hidden = !!text;
+  }
+
+  function rowsForTab() {
+    if (reportActiveTab === 'paid') return reportFiltered.filter((r) => r.status === 'paid');
+    if (reportActiveTab === 'unpaid' || reportActiveTab === 'offices') return reportFiltered.filter((r) => r.status === 'unpaid');
+    return reportFiltered;
   }
 
   function renderByReportTab() {
-    let data = reportFiltered;
-    if (reportActiveTab === 'paid') data = reportFiltered.filter((r) => r.status === 'paid');
-    if (reportActiveTab === 'unpaid') data = reportFiltered.filter((r) => r.status === 'unpaid');
-    if (reportActiveTab === 'offices') { renderOfficesTable(reportFiltered.filter((r) => r.status === 'unpaid')); return; }
-    renderReportTable(data);
+    const data = rowsForTab();
+    const layout = reportActiveTab === 'offices' ? 'offices' : 'main';
+    if (reportGrid) {
+      if (layout !== reportLayout) reportGrid.setColumns(reportColumns(layout));
+      reportGrid.setRows(data);
+    }
+    reportLayout = layout;
     renderReportCards(data);
-  }
-
-  function renderReportTable(data) {
-    setReportHead(['#', 'رقم المهندس', 'اسم المهندس', 'اسم المكتب', 'الموقع', 'الإيجار الشهري', 'الشهر', 'الحالة', 'تاريخ الدفع']);
-    if (!data.length) { reportBodyEl.innerHTML = '<tr><td class="rent-state-msg" colspan="9">لا توجد بيانات مطابقة</td></tr>'; return; }
-    reportBodyEl.innerHTML = data.map((r, i) => {
-      const badge = r.status === 'paid' ? '<span class="rent-badge rent-badge--paid">دفع ✅</span>' : '<span class="rent-badge rent-badge--unpaid">لم يدفع ❌</span>';
-      return `<tr>
-        <td class="rent-muted">${i + 1}</td><td class="rent-muted">${escapeHtml(r.engineerId) || '—'}</td>
-        <td>${escapeHtml(r.engineerName) || '—'}</td><td class="rent-strong">${escapeHtml(r.assetName) || '—'}</td>
-        <td class="rent-muted">${escapeHtml(r.location) || '—'}</td><td class="rent-num">${fmtNumber(r.monthlyRent)}</td>
-        <td>${escapeHtml(r.month) || '—'}</td><td>${badge}</td><td class="rent-muted">${escapeHtml(r.paidAt) || '—'}</td>
-      </tr>`;
-    }).join('');
-  }
-
-  function renderOfficesTable(data) {
-    setReportHead(['#', 'اسم المكتب', 'الموقع', 'النوع', 'الإيجار الشهري', 'المالك', 'المهندس المسؤول', 'الشهر']);
-    reportCardsEl.innerHTML = '';
-    if (!data.length) { reportBodyEl.innerHTML = '<tr><td class="rent-state-msg" colspan="8">✅ جميع المكاتب دفعت الإيجار</td></tr>'; return; }
-    reportBodyEl.innerHTML = data.map((r, i) => `
-      <tr>
-        <td class="rent-muted">${i + 1}</td>
-        <td class="rent-strong rent-danger-text">${escapeHtml(r.assetName) || '—'}</td>
-        <td>${escapeHtml(r.location) || '—'}</td><td>${escapeHtml(r.assetType) || '—'}</td>
-        <td class="rent-num">${fmtNumber(r.monthlyRent)}</td>
-        <td class="rent-owner-cell">${escapeHtml(r.ownerName) || '—'}</td>
-        <td>${escapeHtml(r.engineerName) || '—'}</td><td>${escapeHtml(r.month) || '—'}</td>
-      </tr>`).join('');
+    if (data.length) showReportMessage('');
+    else showReportMessage(layout === 'offices' ? 'جميع المكاتب دفعت الإيجار' : 'لا توجد بيانات مطابقة');
   }
 
   function renderReportCards(data) {
-    if (!data.length) { reportCardsEl.innerHTML = '<div class="rent-state-msg">لا توجد بيانات</div>'; return; }
     reportCardsEl.innerHTML = data.map((r) => {
       const isPaid = r.status === 'paid';
-      const badge = isPaid ? '<span class="rent-badge rent-badge--paid">دفع ✅</span>' : '<span class="rent-badge rent-badge--unpaid">لم يدفع ❌</span>';
       return `
-      <div class="rent-card rent-report-card ${isPaid ? 'is-paid' : 'is-unpaid'}">
-        <div class="rent-report-card__top"><div class="rent-report-card__name">${escapeHtml(r.assetName) || '—'}</div>${badge}</div>
-        <div class="rent-report-card__grid">
-          <div><span class="rent-asset-card__label">المهندس</span><span class="rent-asset-card__value">${escapeHtml(r.engineerName) || '—'}</span></div>
-          <div><span class="rent-asset-card__label">الموقع</span><span class="rent-asset-card__value">${escapeHtml(r.location) || '—'}</span></div>
-          <div><span class="rent-asset-card__label">الإيجار الشهري</span><span class="rent-asset-card__value rent-asset-card__value--amount">${fmtNumber(r.monthlyRent)} ج</span></div>
-          <div><span class="rent-asset-card__label">الشهر</span><span class="rent-asset-card__value">${escapeHtml(r.month) || '—'}</span></div>
-          ${isPaid ? `<div><span class="rent-asset-card__label">تاريخ الدفع</span><span class="rent-asset-card__value">${escapeHtml(r.paidAt) || '—'}</span></div>` : ''}
-          <div><span class="rent-asset-card__label">المالك</span><span class="rent-asset-card__value rent-owner-cell">${escapeHtml(r.ownerName) || '—'}</span></div>
-        </div>
-      </div>`;
+      <article class="mk-panel mk-card">
+        <div class="mk-card__top"><div class="mk-card__name">${escapeHtml(r.assetName) || '—'}</div>${statusBadge(r.status)}</div>
+        <dl class="mk-card__grid">
+          <div><dt>المهندس</dt><dd>${escapeHtml(r.engineerName) || '—'}</dd></div>
+          <div><dt>الموقع</dt><dd>${escapeHtml(r.location) || '—'}</dd></div>
+          <div><dt>الإيجار الشهري</dt><dd class="is-amount">${fmtNumber(r.monthlyRent)} ج</dd></div>
+          <div><dt>الشهر</dt><dd>${escapeHtml(r.month) || '—'}</dd></div>
+          ${isPaid ? `<div><dt>تاريخ الدفع</dt><dd>${escapeHtml(r.paidAt) || '—'}</dd></div>` : ''}
+          <div><dt>المالك</dt><dd>${escapeHtml(r.ownerName) || '—'}</dd></div>
+        </dl>
+      </article>`;
     }).join('');
   }
 
+  // Exports what the table shows, including column filters and sorting.
   function exportExcel() {
-    let data = reportFiltered;
-    if (reportActiveTab === 'paid') data = reportFiltered.filter((r) => r.status === 'paid');
-    if (reportActiveTab === 'unpaid') data = reportFiltered.filter((r) => r.status === 'unpaid');
-    if (reportActiveTab === 'offices') data = reportFiltered.filter((r) => r.status === 'unpaid');
+    const data = reportGrid ? reportGrid.visibleRows() : rowsForTab();
     if (!data.length) { MKNexus.Toast.warning('لا توجد بيانات للتصدير'); return; }
     if (typeof XLSX === 'undefined') { MKNexus.Toast.warning('تعذر تحميل مكتبة التصدير'); return; }
 
@@ -514,6 +593,7 @@ MKNexus.RentModule = (function () {
   }
 
   function loadReport() {
+    const myMount = mountId;
     showLoader('جاري تحميل بيانات الإيجارات...');
     // An administration manager sees the engineers of their
     // administration's regions; a sector head sees their whole sector;
@@ -524,6 +604,7 @@ MKNexus.RentModule = (function () {
     const directoryReady = MKNexus.Access.isAdmin() ? Promise.resolve() : MKNexus.TeamDirectory.ensureLoaded();
     Promise.all([MKNexus.RentApi.getRentReport(), directoryReady])
       .then(([data]) => {
+        if (myMount !== mountId) return;
         hideLoader();
         // The backend action can respond successfully with something that
         // isn't a rows array (e.g. getRentReport not implemented on this
@@ -531,7 +612,7 @@ MKNexus.RentModule = (function () {
         // gets its own message instead of silently looking like an empty
         // report.
         if (!Array.isArray(data)) {
-          reportBodyEl.innerHTML = '<tr><td class="rent-state-msg" colspan="9">⚠️ أضف action=getRentReport في الـ Apps Script أولاً</td></tr>';
+          showReportMessage('أضف action=getRentReport في الـ Apps Script أولاً');
           return;
         }
         const scoped = MKNexus.TeamDirectory.filterToMyScope(data);
@@ -539,22 +620,26 @@ MKNexus.RentModule = (function () {
         buildMonthFilter(scoped);
         renderKPIs(reportFiltered);
         renderByReportTab();
-        animateIn(containerEl.querySelector('.rent-kpi-strip'));
+        animateIn(document.getElementById('rentStats'));
       })
       .catch((error) => {
+        if (myMount !== mountId) return;
         hideLoader();
-        reportBodyEl.innerHTML = `<tr><td class="rent-state-msg" colspan="9">❌ ${escapeHtml(error.message || 'تعذر الاتصال بالخادم')}</td></tr>`;
+        showReportMessage(error.message || 'تعذر الاتصال بالخادم');
       });
   }
 
   function bindReportView() {
+    reportGrid = MKNexus.DataGrid.create(document.getElementById('rentReportGrid'), { columns: reportColumns('main'), popupParent: rootEl });
+    rootEl.classList.toggle('mk-no-grid', !reportGrid);
+    showReportMessage('اختر شهراً لعرض البيانات');
     monthFilterEl.addEventListener('change', applyReportFilter);
     statusFilterEl.addEventListener('change', applyReportFilter);
     exportBtn.addEventListener('click', exportExcel);
     containerEl.querySelectorAll('[data-report-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        containerEl.querySelectorAll('[data-report-tab]').forEach((b) => b.classList.remove('is-active'));
-        btn.classList.add('is-active');
+        containerEl.querySelectorAll('[data-report-tab]').forEach((b) => b.classList.remove('d-tab-active'));
+        btn.classList.add('d-tab-active');
         reportActiveTab = btn.dataset.reportTab;
         renderByReportTab();
       });
@@ -565,8 +650,8 @@ MKNexus.RentModule = (function () {
     tabsEl.hidden = false;
     tabsEl.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        tabsEl.querySelectorAll('[data-tab]').forEach((b) => b.classList.remove('is-active'));
-        btn.classList.add('is-active');
+        tabsEl.querySelectorAll('[data-tab]').forEach((b) => b.classList.remove('d-tab-active'));
+        btn.classList.add('d-tab-active');
         const tab = btn.dataset.tab;
         payViewEl.hidden = tab !== 'pay';
         reportViewEl.hidden = tab !== 'report';
@@ -579,14 +664,15 @@ MKNexus.RentModule = (function () {
      Mount / unmount
   ------------------------------------------------------------------- */
   function cacheDom() {
+    rootEl = containerEl.querySelector('.rent-module');
     engineerInput = document.getElementById('rentEngineerId');
     engineerHintEl = document.getElementById('rentEngineerHint');
     payResultEl = document.getElementById('rentPayResult');
     payViewEl = document.getElementById('rentPayView');
     reportViewEl = document.getElementById('rentReportView');
     tabsEl = document.getElementById('rentTabs');
-    reportHeadEl = document.getElementById('rentReportHead');
-    reportBodyEl = document.getElementById('rentReportBody');
+    reportMessageEl = document.getElementById('rentReportMessage');
+    reportGridBoxEl = document.getElementById('rentReportGridBox');
     reportCardsEl = document.getElementById('rentReportCards');
     monthFilterEl = document.getElementById('rentMonthFilter');
     statusFilterEl = document.getElementById('rentStatusFilter');
@@ -597,11 +683,16 @@ MKNexus.RentModule = (function () {
 
   function mount(container) {
     containerEl = container;
+    mountId += 1;
     container.innerHTML = template();
     cacheDom();
 
     reportLoadedOnce = false;
     reportActiveTab = 'all';
+    reportLayout = 'main';
+    reportAllData = [];
+    reportFiltered = [];
+    pickedMonths = {};
     currentAssets = [];
     currentPaidMonths = {};
 
@@ -628,13 +719,17 @@ MKNexus.RentModule = (function () {
     if (linkedId) loadData();
 
     if (typeof gsap !== 'undefined' && !prefersReducedMotion()) {
-      gsap.fromTo([containerEl.querySelector('.rent-module__header'), containerEl.querySelector('.rent-search-card')],
+      gsap.fromTo([containerEl.querySelector('.mk-header'), containerEl.querySelector('.rent-search')],
         { opacity: 0, y: 14 },
         { opacity: 1, y: 0, duration: 0.5, stagger: 0.08, ease: 'power2.out' });
     }
   }
 
   function unmount(container) {
+    mountId += 1;
+    destroyPayGrid();
+    if (reportGrid) reportGrid.destroy();
+    reportGrid = null;
     container.innerHTML = '';
   }
 

@@ -22,7 +22,7 @@ import urllib.request
 VERSION = '5.0.43'
 BASE = f'https://cdn.jsdelivr.net/npm/daisyui@{VERSION}/'
 FILES = ['base/properties.css'] + [f'components/{c}.css' for c in (
-    'alert', 'badge', 'button', 'card', 'collapse', 'divider', 'fieldset', 'input',
+    'alert', 'badge', 'button', 'card', 'checkbox', 'collapse', 'divider', 'fieldset', 'input',
     'label', 'link', 'loading', 'modal', 'progress', 'select', 'skeleton', 'stat',
     'status', 'tab', 'table', 'toggle', 'tooltip')]
 OUT = 'assets/vendor/daisyui-mk.css'

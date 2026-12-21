@@ -7,7 +7,9 @@ window.MKNexus = window.MKNexus || {};
 
    Differences from the source site, by design (same choices as the Rent
    module port):
-     - MK Nexus tokens instead of the source's own mk-theme.css.
+     - Visual identity: daisyUI components ("d-" classes) in the portal
+       colours (assets/css/ui-theme.css, .mk-ui) and AG Grid for the report
+       table (core/ui/data-grid.js); cards replace the table on phones.
      - Report view gated on MKNexus.Access.canViewReports() (Admin, or
        anyone the Org Chart makes an administration manager / sector head)
        instead of a redirect to the separate Company-Portal site +
@@ -18,15 +20,17 @@ window.MKNexus = window.MKNexus || {};
      - Backend-sourced strings are HTML-escaped before interpolation. */
 MKNexus.ExpensesModule = (function () {
   let containerEl = null;
-  let empIdInput, empIdHintEl, monthSelect, daysBoxEl, summaryEl, daysCountEl, totalEl,
+  let rootEl, empIdInput, empIdHintEl, monthSelect, daysBoxEl, summaryEl, daysCountEl, totalEl,
     transportBoxEl, dividerTransportEl, transportSectionEl, dividerElecEl,
     elecSectionEl, elecAmountInput, elecYearInput, elecDayInput,
     submitBtn, successBoxEl, formViewEl, reportViewEl, tabsEl,
-    reportBodyEl, reportCardsEl, monthFilterEl, typeFilterEl, exportBtn,
+    reportMessageEl, reportGridBoxEl, reportCardsEl, monthFilterEl, typeFilterEl, exportBtn,
     loaderEl, loaderTextEl;
 
   let reportAllData = [];
   let reportLoadedOnce = false;
+  let reportGrid = null;
+  let mountId = 0;
 
   const MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
@@ -59,118 +63,106 @@ MKNexus.ExpensesModule = (function () {
   function template() {
     const monthOptions = MONTH_NAMES.map((name, i) => `<option value="${i + 1}">${name}</option>`).join('');
     return `
-      <div class="expenses-module" dir="rtl">
-        <div class="expenses-module__header">
-          <div class="expenses-module__heading">
-            <span class="type-eyebrow expenses-module__eyebrow">EXPENSES OPERATIONS</span>
-            <h1 class="expenses-module__title">مصروفات الإعاشة</h1>
-            <p class="expenses-module__subtitle">تسجيل مصروفات الإعاشة والانتقال والكهرباء للمهندسين</p>
+      <div class="expenses-module mk-ui mk-page" dir="rtl">
+        <header class="mk-header">
+          <div>
+            <h1>مصروفات الإعاشة</h1>
+            <p>تسجيل مصروفات الإعاشة والانتقال والكهرباء للمهندسين</p>
           </div>
-          <div class="expenses-tabs" id="expensesTabs" hidden>
-            <button class="expenses-tab is-active" type="button" data-tab="form">تسجيل مصروفات</button>
-            <button class="expenses-tab" type="button" data-tab="report">التقرير الإداري</button>
+          <div class="d-tabs d-tabs-box" id="expensesTabs" hidden>
+            <button class="d-tab d-tab-active" type="button" data-tab="form">تسجيل مصروفات</button>
+            <button class="d-tab" type="button" data-tab="report">التقرير الإداري</button>
           </div>
-        </div>
+        </header>
 
-        <section class="expenses-view" id="expensesFormView">
-          <div class="expenses-form-wrap">
-            <div class="expenses-card expenses-form-card">
-              <div class="expenses-field">
-                <label class="expenses-label" for="expEmpId">رقم المهندس (ID)</label>
-                <div class="expenses-input-wrap">
-                  <i class="fa-solid fa-id-card expenses-input-icon"></i>
-                  <input class="expenses-input expenses-input--icon" id="expEmpId" type="text" inputmode="numeric" placeholder="مثال: 1001730">
-                </div>
-                <div class="expenses-hint expenses-hint--identity" id="expEmpIdHint" hidden></div>
+        <section class="mk-view" id="expensesFormView">
+          <div class="mk-panel exp-form">
+            <div class="exp-search">
+              <div class="mk-field">
+                <label for="expEmpId">رقم المهندس (ID)</label>
+                <input class="d-input" id="expEmpId" type="text" inputmode="numeric" placeholder="مثال: 1001730">
               </div>
-              <div class="expenses-field">
-                <label class="expenses-label" for="expMonth">الشهر</label>
-                <div class="expenses-input-wrap">
-                  <i class="fa-regular fa-calendar expenses-input-icon"></i>
-                  <select class="expenses-select expenses-input--icon" id="expMonth">
-                    <option value="">اختر الشهر</option>
-                    ${monthOptions}
-                  </select>
-                </div>
+              <div class="mk-field">
+                <label for="expMonth">الشهر</label>
+                <select class="d-select" id="expMonth">
+                  <option value="">اختر الشهر</option>
+                  ${monthOptions}
+                </select>
               </div>
-              <button class="btn btn--primary expenses-load-btn" type="button" id="expLoadDaysBtn">تحميل أيام الحضور</button>
-
-              <div class="expenses-days-box" id="expDaysBox" hidden></div>
-
-              <div class="expenses-summary" id="expSummary" hidden>
-                <div class="expenses-summary-row"><span>عدد الأيام</span><span class="expenses-summary-val" id="expDaysCount">0</span></div>
-                <div class="expenses-summary-row"><span>إجمالي الإعاشة</span><span class="expenses-summary-val"><span id="expTotal">0</span> جنيه</span></div>
-              </div>
-
-              <div class="expenses-divider" id="expDividerTransport" hidden></div>
-              <div class="expenses-field" id="expTransportSection" hidden>
-                <label class="expenses-label">مصروفات الانتقال (Transportation)</label>
-                <div id="expTransportBox"></div>
-              </div>
-
-              <div class="expenses-divider" id="expDividerElec" hidden></div>
-              <div class="expenses-field" id="expElecSection" hidden>
-                <label class="expenses-label">فاتورة كهرباء (اختياري)</label>
-                <input class="expenses-input" id="expElecAmount" type="number" min="0" placeholder="المبلغ (EGP)">
-                <!-- BUG FIX: this used to also ask for the bill's month
-                     separately, even though submitExpenses() below always
-                     required it to match the attendance month selected
-                     above anyway — pure duplicate typing that was also the
-                     most common way this section failed validation. Now
-                     derived from expMonth directly (see submitExpenses()). -->
-                <div class="expenses-date-row">
-                  <input class="expenses-input" id="expElecYear" type="number" min="2024" max="2100" placeholder="السنة">
-                  <input class="expenses-input" id="expElecDay" type="number" min="1" max="31" placeholder="اليوم">
-                </div>
-              </div>
-
-              <button class="btn btn--primary expenses-submit-btn" type="button" id="expSubmitBtn" hidden>إنشاء ملف المصروفات</button>
-
-              <div id="expSuccessBox" class="expenses-success-box"></div>
+              <button class="d-btn d-btn-primary" type="button" id="expLoadDaysBtn">تحميل أيام الحضور</button>
+              <div class="mk-hint mk-hint--identity" id="expEmpIdHint" hidden></div>
             </div>
+
+            <div class="exp-days" id="expDaysBox" hidden></div>
+
+            <div class="exp-summary" id="expSummary" hidden>
+              <div><span>عدد الأيام</span><strong id="expDaysCount">0</strong></div>
+              <div><span>إجمالي الإعاشة</span><strong><span id="expTotal">0</span> جنيه</strong></div>
+            </div>
+
+            <div class="exp-divider" id="expDividerTransport" hidden></div>
+            <div class="mk-field" id="expTransportSection" hidden>
+              <span class="mk-field__label">مصروفات الانتقال (Transportation)</span>
+              <div class="exp-transport" id="expTransportBox"></div>
+            </div>
+
+            <div class="exp-divider" id="expDividerElec" hidden></div>
+            <div class="mk-field" id="expElecSection" hidden>
+              <span class="mk-field__label">فاتورة كهرباء (اختياري)</span>
+              <!-- BUG FIX: this used to also ask for the bill's month
+                   separately, even though submitExpenses() below always
+                   required it to match the attendance month selected
+                   above anyway — pure duplicate typing that was also the
+                   most common way this section failed validation. Now
+                   derived from expMonth directly (see submitExpenses()). -->
+              <div class="exp-elec">
+                <input class="d-input" id="expElecAmount" type="number" min="0" placeholder="المبلغ (EGP)" aria-label="مبلغ فاتورة الكهرباء">
+                <input class="d-input" id="expElecYear" type="number" min="2024" max="2100" placeholder="السنة" aria-label="سنة الفاتورة">
+                <input class="d-input" id="expElecDay" type="number" min="1" max="31" placeholder="اليوم" aria-label="يوم الفاتورة">
+              </div>
+            </div>
+
+            <button class="d-btn d-btn-primary exp-submit" type="button" id="expSubmitBtn" hidden>إنشاء ملف المصروفات</button>
+
+            <div id="expSuccessBox" class="exp-result"></div>
           </div>
         </section>
 
-        <section class="expenses-view" id="expensesReportView" hidden>
-          <div class="expenses-report-toolbar">
-            <div class="expenses-filter-row">
-              <select class="expenses-select" id="expMonthFilter"><option value="">كل الشهور</option></select>
-              <select class="expenses-select" id="expTypeFilter">
+        <section class="mk-view" id="expensesReportView" hidden>
+          <div class="mk-toolbar">
+            <div class="mk-filters">
+              <select class="d-select" id="expMonthFilter" aria-label="الشهر"><option value="">كل الشهور</option></select>
+              <select class="d-select" id="expTypeFilter" aria-label="نوع المصروف">
                 <option value="">كل الأنواع</option>
                 <option value="إعاشة">إعاشة</option>
                 <option value="انتقال">انتقال</option>
                 <option value="كهرباء">كهرباء</option>
               </select>
             </div>
-            <button class="btn btn--ghost expenses-export-btn" type="button" id="expExportBtn">
-              <i class="fa-solid fa-file-excel"></i><span>تصدير Excel</span>
+            <button class="d-btn" type="button" id="expExportBtn">
+              <i class="fa-solid fa-file-excel mk-ok"></i><span>تصدير Excel</span>
             </button>
           </div>
 
-          <div class="expenses-kpi-strip">
-            <div class="expenses-kpi"><span class="expenses-kpi__icon"><i class="fa-solid fa-coins"></i></span><span class="expenses-kpi__label">إجمالي المبالغ</span><span class="expenses-kpi__value" id="expKpiTotal">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__icon"><i class="fa-solid fa-receipt"></i></span><span class="expenses-kpi__label">عدد السجلات</span><span class="expenses-kpi__value" id="expKpiCount">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__icon"><i class="fa-solid fa-users"></i></span><span class="expenses-kpi__label">عدد المهندسين</span><span class="expenses-kpi__value" id="expKpiEng">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__icon expenses-kpi__icon--living"><i class="fa-solid fa-utensils"></i></span><span class="expenses-kpi__label">إجمالي إعاشة</span><span class="expenses-kpi__value" id="expKpiLiving">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__icon expenses-kpi__icon--transport"><i class="fa-solid fa-car"></i></span><span class="expenses-kpi__label">إجمالي انتقال</span><span class="expenses-kpi__value" id="expKpiTransport">—</span></div>
-            <div class="expenses-kpi"><span class="expenses-kpi__icon expenses-kpi__icon--electricity"><i class="fa-solid fa-bolt"></i></span><span class="expenses-kpi__label">إجمالي كهرباء</span><span class="expenses-kpi__value" id="expKpiElec">—</span></div>
+          <div class="mk-stats exp-stats" id="expStats">
+            <div class="d-stat"><div class="d-stat-figure"><i class="fa-solid fa-coins"></i></div><div class="d-stat-title">إجمالي المبالغ</div><div class="d-stat-value" id="expKpiTotal">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure"><i class="fa-solid fa-receipt"></i></div><div class="d-stat-title">عدد السجلات</div><div class="d-stat-value" id="expKpiCount">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure"><i class="fa-solid fa-users"></i></div><div class="d-stat-title">عدد المهندسين</div><div class="d-stat-value" id="expKpiEng">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure mk-ok"><i class="fa-solid fa-utensils"></i></div><div class="d-stat-title">إجمالي إعاشة</div><div class="d-stat-value" id="expKpiLiving">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure mk-info"><i class="fa-solid fa-car"></i></div><div class="d-stat-title">إجمالي انتقال</div><div class="d-stat-value" id="expKpiTransport">—</div></div>
+            <div class="d-stat"><div class="d-stat-figure mk-warn"><i class="fa-solid fa-bolt"></i></div><div class="d-stat-title">إجمالي كهرباء</div><div class="d-stat-value" id="expKpiElec">—</div></div>
           </div>
 
-          <div class="expenses-table-wrap expenses-table-wrap--desktop">
-            <table class="expenses-table">
-              <thead><tr>
-                <th>#</th><th>رقم المهندس</th><th>اسم المهندس</th><th>الشهر</th><th>أيام</th>
-                <th>النوع</th><th>إعاشة</th><th>انتقال</th><th>كهرباء</th><th>الإجمالي</th><th>تاريخ التسجيل</th>
-              </tr></thead>
-              <tbody id="expReportBody"><tr><td class="expenses-state-msg" colspan="11">جاري التحميل...</td></tr></tbody>
-            </table>
-          </div>
-          <div class="expenses-cards expenses-cards--mobile" id="expReportCards"></div>
+          <div class="mk-panel mk-message" id="expReportMessage">جاري التحميل...</div>
+          <div class="mk-grid-box" id="expReportGridBox"><div id="expReportGrid"></div></div>
+          <div class="mk-cards" id="expReportCards"></div>
         </section>
 
-        <div class="expenses-loader" id="expensesLoader">
-          <div class="expenses-spinner"></div>
-          <div class="expenses-loader-text" id="expensesLoaderText">جاري المعالجة...</div>
+        <div class="mk-loader" id="expensesLoader" role="status">
+          <div class="mk-panel mk-loader__box">
+            <span class="d-loading d-loading-spinner"></span>
+            <span id="expensesLoaderText">جاري المعالجة...</span>
+          </div>
         </div>
       </div>`;
   }
@@ -184,26 +176,28 @@ MKNexus.ExpensesModule = (function () {
     if (!id || !m) { MKNexus.Toast.warning('من فضلك أدخل رقم المهندس والشهر'); return; }
 
     const loadBtn = document.getElementById('expLoadDaysBtn');
+    const myMount = mountId; // the answer is ignored if the user left the module meanwhile
     daysBoxEl.hidden = false;
-    daysBoxEl.innerHTML = '<div class="expenses-hint">جاري التحميل...</div>';
-    transportBoxEl.innerHTML = '';
+    daysBoxEl.innerHTML = '<div class="mk-hint">جاري التحميل...</div>';
+    calc(); // the previous month's selection is gone, so its totals and submit button must go too
     if (loadBtn) loadBtn.disabled = true; // prevents overlapping/racing getDays() calls from a double-click
 
     MKNexus.ExpensesApi.getDays(id, m)
       .then((data) => {
+        if (myMount !== mountId) return;
         if (!data.length) {
-          daysBoxEl.innerHTML = '<div class="expenses-hint">لا توجد أيام حضور لهذا الشهر</div>';
+          daysBoxEl.innerHTML = '<div class="mk-hint">لا توجد أيام حضور لهذا الشهر</div>';
           return;
         }
         daysBoxEl.innerHTML = data.map((d) => `
-          <label class="expenses-day">
-            <input type="checkbox" data-date="${escapeHtml(d.date)}" data-day="${escapeHtml(d.day)}">
-            <span class="expenses-day__label">${escapeHtml(d.date)} (${escapeHtml(d.day)})</span>
+          <label class="exp-day">
+            <input class="d-checkbox d-checkbox-sm d-checkbox-primary" type="checkbox" data-date="${escapeHtml(d.date)}" data-day="${escapeHtml(d.day)}">
+            <span>${escapeHtml(d.date)} (${escapeHtml(d.day)})</span>
           </label>`).join('');
         animateIn(daysBoxEl);
       })
       .catch(() => {
-        daysBoxEl.innerHTML = '<div class="expenses-hint expenses-hint--danger">حدث خطأ في الاتصال</div>';
+        if (myMount === mountId) daysBoxEl.innerHTML = '<div class="mk-hint mk-bad">حدث خطأ في الاتصال</div>';
       })
       .finally(() => { if (loadBtn) loadBtn.disabled = false; });
   }
@@ -212,6 +206,8 @@ MKNexus.ExpensesModule = (function () {
     const checked = Array.from(daysBoxEl.querySelectorAll('input:checked'));
     daysCountEl.textContent = String(checked.length);
     totalEl.textContent = String(checked.length * MKNexus.ExpensesConfig.livingRatePerDay);
+    // Amounts already typed survive ticking or unticking another day.
+    const typed = new Map(Array.from(transportBoxEl.querySelectorAll('input'), (i) => [i.dataset.date, i.value]));
     transportBoxEl.innerHTML = '';
 
     const hasChecked = checked.length > 0;
@@ -223,11 +219,12 @@ MKNexus.ExpensesModule = (function () {
     submitBtn.hidden = !hasChecked;
 
     checked.forEach((c) => {
-      const row = document.createElement('div');
-      row.className = 'expenses-transport-row';
+      const row = document.createElement('label');
+      row.className = 'exp-transport__row';
       row.innerHTML = `
         <span>${escapeHtml(c.dataset.date)} (${escapeHtml(c.dataset.day)})</span>
-        <input class="expenses-input" type="number" min="0" placeholder="EGP" data-day="${escapeHtml(c.dataset.day)}">`;
+        <input class="d-input" type="number" min="0" placeholder="EGP" data-day="${escapeHtml(c.dataset.day)}" data-date="${escapeHtml(c.dataset.date)}">`;
+      row.querySelector('input').value = typed.get(c.dataset.date) || '';
       transportBoxEl.appendChild(row);
     });
   }
@@ -273,6 +270,7 @@ MKNexus.ExpensesModule = (function () {
       }
     }
 
+    const myMount = mountId;
     submitBtn.disabled = true;
     showLoader('جاري إنشاء ملف المصروفات...');
     successBoxEl.innerHTML = '';
@@ -289,23 +287,25 @@ MKNexus.ExpensesModule = (function () {
 
     MKNexus.ExpensesApi.submitExpenses(payload)
       .then((res) => {
+        if (myMount !== mountId) return;
         hideLoader();
         submitBtn.disabled = false;
         if (res?.pdfUrl && MKNexus.Utils.isSafeHttpsUrl(res.pdfUrl)) {
           successBoxEl.innerHTML = `
-            <div class="expenses-success">✅ تم إنشاء ملف المصروفات بنجاح</div>
-            <a href="${escapeHtml(res.pdfUrl)}" target="_blank" rel="noopener" class="expenses-pdf-link">
+            <div class="d-alert d-alert-soft d-alert-success"><i class="fa-solid fa-circle-check"></i><span>تم إنشاء ملف المصروفات بنجاح</span></div>
+            <a href="${escapeHtml(res.pdfUrl)}" target="_blank" rel="noopener" class="d-btn d-btn-primary">
               <i class="fa-solid fa-file-pdf"></i><span>تحميل ملف المصروفات (PDF)</span>
             </a>`;
         } else {
-          successBoxEl.innerHTML = '<div class="expenses-error">تم الحفظ ولكن لم يتم إنشاء ملف PDF</div>';
+          successBoxEl.innerHTML = '<div class="d-alert d-alert-soft d-alert-warning"><i class="fa-solid fa-triangle-exclamation"></i><span>تم الحفظ ولكن لم يتم إنشاء ملف PDF</span></div>';
         }
         animateIn(successBoxEl);
       })
       .catch((error) => {
+        if (myMount !== mountId) { MKNexus.Toast.error(error.message || 'حدث خطأ أثناء الإرسال'); return; }
         hideLoader();
         submitBtn.disabled = false;
-        successBoxEl.innerHTML = `<div class="expenses-error">${escapeHtml(error.message || 'حدث خطأ أثناء الإرسال')}</div>`;
+        successBoxEl.innerHTML = `<div class="d-alert d-alert-soft d-alert-error"><i class="fa-solid fa-circle-xmark"></i><span>${escapeHtml(error.message || 'حدث خطأ أثناء الإرسال')}</span></div>`;
       });
   }
 
@@ -325,11 +325,11 @@ MKNexus.ExpensesModule = (function () {
      Report view (admin only)
   ------------------------------------------------------------------- */
   function typeClass(t) {
-    if (!t) return 'expenses-badge--other';
-    if (t.includes('إعاشة') || t.includes('معيشة')) return 'expenses-badge--living';
-    if (t.includes('انتقال') || t.includes('نقل')) return 'expenses-badge--transport';
-    if (t.includes('كهرباء')) return 'expenses-badge--electricity';
-    return 'expenses-badge--other';
+    if (!t) return 'd-badge-neutral';
+    if (t.includes('إعاشة') || t.includes('معيشة')) return 'd-badge-success';
+    if (t.includes('انتقال') || t.includes('نقل')) return 'd-badge-info';
+    if (t.includes('كهرباء')) return 'd-badge-warning';
+    return 'd-badge-neutral';
   }
 
   function buildMonthFilter(data) {
@@ -346,8 +346,7 @@ MKNexus.ExpensesModule = (function () {
       return true;
     });
     renderKPIs(filtered);
-    renderTable(filtered);
-    renderCards(filtered);
+    renderRows(filtered);
     return filtered;
   }
 
@@ -360,45 +359,67 @@ MKNexus.ExpensesModule = (function () {
     document.getElementById('expKpiElec').textContent = fmtNumber(data.reduce((s, r) => s + (Number(r.electricityAmount) || 0), 0));
   }
 
-  function renderTable(data) {
-    if (!data.length) { reportBodyEl.innerHTML = '<tr><td class="expenses-state-msg" colspan="11">لا توجد بيانات مطابقة</td></tr>'; return; }
-    reportBodyEl.innerHTML = data.map((r, i) => `
-      <tr>
-        <td class="expenses-muted">${i + 1}</td>
-        <td class="expenses-muted">${escapeHtml(r.engineerId) || '—'}</td>
-        <td>${escapeHtml(r.engineerName) || '—'}</td>
-        <td>${escapeHtml(r.month) || '—'}</td>
-        <td class="expenses-center">${escapeHtml(r.daysCount) || '—'}</td>
-        <td><span class="expenses-badge ${typeClass(r.expenseType)}">${escapeHtml(r.expenseType) || '—'}</span></td>
-        <td class="expenses-num">${fmtNumber(r.livingAmount)}</td>
-        <td class="expenses-num">${fmtNumber(r.transportAmount)}</td>
-        <td class="expenses-num">${fmtNumber(r.electricityAmount)}</td>
-        <td class="expenses-num expenses-num--lg">${fmtNumber(r.totalAmount)}</td>
-        <td class="expenses-muted">${escapeHtml(r.submittedAt) || '—'}</td>
-      </tr>`).join('');
+  function typeBadge(type) {
+    return `<span class="d-badge d-badge-soft ${typeClass(type)}">${escapeHtml(type) || '—'}</span>`;
+  }
+
+  function reportColumns() {
+    const { INDEX_COLUMN, compareNumbers } = MKNexus.DataGrid;
+    const amount = (field, headerName) => ({
+      field, headerName, minWidth: 105, cellClass: 'mk-cell-num',
+      filter: 'agNumberColumnFilter', comparator: compareNumbers, valueFormatter: (p) => fmtNumber(p.value),
+    });
+    return [
+      INDEX_COLUMN,
+      { field: 'engineerId', headerName: 'رقم المهندس', minWidth: 135, cellClass: 'mk-cell-muted' },
+      { field: 'engineerName', headerName: 'اسم المهندس', minWidth: 170, cellClass: 'mk-cell-strong' },
+      { field: 'month', headerName: 'الشهر', minWidth: 100, comparator: MKNexus.Utils.compareMonthKeys },
+      { field: 'daysCount', headerName: 'أيام', minWidth: 85, filter: 'agNumberColumnFilter', comparator: compareNumbers },
+      { field: 'expenseType', headerName: 'النوع', cellRenderer: (p) => typeBadge(p.value) },
+      amount('livingAmount', 'إعاشة'),
+      amount('transportAmount', 'انتقال'),
+      amount('electricityAmount', 'كهرباء'),
+      amount('totalAmount', 'الإجمالي'),
+      { field: 'submittedAt', headerName: 'تاريخ التسجيل', minWidth: 165, cellClass: 'mk-cell-muted' },
+    ];
+  }
+
+  // One message for both layouts: loading problems used to be written into
+  // the desktop table only, so on a phone the report just looked blank.
+  function showReportMessage(text) {
+    reportMessageEl.textContent = text || '';
+    reportMessageEl.hidden = !text;
+    reportGridBoxEl.hidden = !!text;
+    reportCardsEl.hidden = !!text;
+  }
+
+  function renderRows(data) {
+    if (reportGrid) reportGrid.setRows(data);
+    renderCards(data);
+    showReportMessage(data.length ? '' : 'لا توجد بيانات مطابقة');
   }
 
   function renderCards(data) {
-    if (!data.length) { reportCardsEl.innerHTML = '<div class="expenses-state-msg">لا توجد بيانات</div>'; return; }
     reportCardsEl.innerHTML = data.map((r) => `
-      <div class="expenses-card expenses-report-card">
-        <div class="expenses-report-card__top">
-          <div class="expenses-report-card__name">${escapeHtml(r.engineerName) || '—'}</div>
-          <span class="expenses-badge ${typeClass(r.expenseType)}">${escapeHtml(r.expenseType) || '—'}</span>
+      <article class="mk-panel mk-card">
+        <div class="mk-card__top">
+          <div class="mk-card__name">${escapeHtml(r.engineerName) || '—'}</div>
+          ${typeBadge(r.expenseType)}
         </div>
-        <div class="expenses-report-card__grid">
-          <div><span class="expenses-report-card__label">رقم المهندس</span><span class="expenses-report-card__value">${escapeHtml(r.engineerId) || '—'}</span></div>
-          <div><span class="expenses-report-card__label">الشهر</span><span class="expenses-report-card__value">${escapeHtml(r.month) || '—'}</span></div>
-          <div><span class="expenses-report-card__label">إعاشة</span><span class="expenses-report-card__value">${fmtNumber(r.livingAmount)}</span></div>
-          <div><span class="expenses-report-card__label">انتقال</span><span class="expenses-report-card__value">${fmtNumber(r.transportAmount)}</span></div>
-          <div><span class="expenses-report-card__label">كهرباء</span><span class="expenses-report-card__value">${fmtNumber(r.electricityAmount)}</span></div>
-          <div><span class="expenses-report-card__label">الإجمالي</span><span class="expenses-report-card__value expenses-report-card__value--big">${fmtNumber(r.totalAmount)} ج</span></div>
-        </div>
-      </div>`).join('');
+        <dl class="mk-card__grid">
+          <div><dt>رقم المهندس</dt><dd>${escapeHtml(r.engineerId) || '—'}</dd></div>
+          <div><dt>الشهر</dt><dd>${escapeHtml(r.month) || '—'}</dd></div>
+          <div><dt>إعاشة</dt><dd>${fmtNumber(r.livingAmount)}</dd></div>
+          <div><dt>انتقال</dt><dd>${fmtNumber(r.transportAmount)}</dd></div>
+          <div><dt>كهرباء</dt><dd>${fmtNumber(r.electricityAmount)}</dd></div>
+          <div><dt>الإجمالي</dt><dd class="is-amount">${fmtNumber(r.totalAmount)} ج</dd></div>
+        </dl>
+      </article>`).join('');
   }
 
+  // Exports what the table shows, including column filters and sorting.
   function exportExcel() {
-    const filtered = applyFilter();
+    const filtered = reportGrid ? reportGrid.visibleRows() : applyFilter();
     if (!filtered.length) { MKNexus.Toast.warning('لا توجد بيانات للتصدير'); return; }
     if (typeof XLSX === 'undefined') { MKNexus.Toast.warning('تعذر تحميل مكتبة التصدير'); return; }
 
@@ -426,6 +447,7 @@ MKNexus.ExpensesModule = (function () {
   }
 
   function loadReport() {
+    const myMount = mountId;
     showLoader('جاري تحميل بيانات المصروفات...');
     // An administration manager sees the engineers of their
     // administration's regions; a sector head sees their whole sector;
@@ -436,26 +458,30 @@ MKNexus.ExpensesModule = (function () {
     const directoryReady = MKNexus.Access.isAdmin() ? Promise.resolve() : MKNexus.TeamDirectory.ensureLoaded();
     Promise.all([MKNexus.ExpensesApi.getExpensesReport(), directoryReady])
       .then(([data]) => {
+        if (myMount !== mountId) return;
         hideLoader();
         if (!Array.isArray(data)) {
-          reportBodyEl.innerHTML = '<tr><td class="expenses-state-msg" colspan="11">⚠️ أضف action=getExpensesReport في الـ Apps Script أولاً</td></tr>';
+          showReportMessage('أضف action=getExpensesReport في الـ Apps Script أولاً');
           return;
         }
         const scoped = MKNexus.TeamDirectory.filterToMyScope(data);
         reportAllData = scoped;
         buildMonthFilter(scoped);
         renderKPIs(scoped);
-        renderTable(scoped);
-        renderCards(scoped);
-        animateIn(containerEl.querySelector('.expenses-kpi-strip'));
+        renderRows(scoped);
+        animateIn(document.getElementById('expStats'));
       })
       .catch((error) => {
+        if (myMount !== mountId) return;
         hideLoader();
-        reportBodyEl.innerHTML = `<tr><td class="expenses-state-msg" colspan="11">❌ ${escapeHtml(error.message || 'تعذر الاتصال بالخادم')}</td></tr>`;
+        showReportMessage(error.message || 'تعذر الاتصال بالخادم');
       });
   }
 
   function bindReportView() {
+    reportGrid = MKNexus.DataGrid.create(document.getElementById('expReportGrid'), { columns: reportColumns(), popupParent: rootEl });
+    rootEl.classList.toggle('mk-no-grid', !reportGrid);
+    showReportMessage('جاري التحميل...');
     monthFilterEl.addEventListener('change', applyFilter);
     typeFilterEl.addEventListener('change', applyFilter);
     exportBtn.addEventListener('click', exportExcel);
@@ -465,8 +491,8 @@ MKNexus.ExpensesModule = (function () {
     tabsEl.hidden = false;
     tabsEl.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        tabsEl.querySelectorAll('[data-tab]').forEach((b) => b.classList.remove('is-active'));
-        btn.classList.add('is-active');
+        tabsEl.querySelectorAll('[data-tab]').forEach((b) => b.classList.remove('d-tab-active'));
+        btn.classList.add('d-tab-active');
         const tab = btn.dataset.tab;
         formViewEl.hidden = tab !== 'form';
         reportViewEl.hidden = tab !== 'report';
@@ -479,6 +505,7 @@ MKNexus.ExpensesModule = (function () {
      Mount / unmount
   ------------------------------------------------------------------- */
   function cacheDom() {
+    rootEl = containerEl.querySelector('.expenses-module');
     empIdInput = document.getElementById('expEmpId');
     empIdHintEl = document.getElementById('expEmpIdHint');
     monthSelect = document.getElementById('expMonth');
@@ -499,7 +526,8 @@ MKNexus.ExpensesModule = (function () {
     formViewEl = document.getElementById('expensesFormView');
     reportViewEl = document.getElementById('expensesReportView');
     tabsEl = document.getElementById('expensesTabs');
-    reportBodyEl = document.getElementById('expReportBody');
+    reportMessageEl = document.getElementById('expReportMessage');
+    reportGridBoxEl = document.getElementById('expReportGridBox');
     reportCardsEl = document.getElementById('expReportCards');
     monthFilterEl = document.getElementById('expMonthFilter');
     typeFilterEl = document.getElementById('expTypeFilter');
@@ -510,6 +538,7 @@ MKNexus.ExpensesModule = (function () {
 
   function mount(container) {
     containerEl = container;
+    mountId += 1;
     container.innerHTML = template();
     cacheDom();
 
@@ -532,13 +561,16 @@ MKNexus.ExpensesModule = (function () {
     }
 
     if (typeof gsap !== 'undefined' && !prefersReducedMotion()) {
-      gsap.fromTo([containerEl.querySelector('.expenses-module__header'), containerEl.querySelector('.expenses-form-card')],
+      gsap.fromTo([containerEl.querySelector('.mk-header'), containerEl.querySelector('.exp-form')],
         { opacity: 0, y: 14 },
         { opacity: 1, y: 0, duration: 0.5, stagger: 0.08, ease: 'power2.out' });
     }
   }
 
   function unmount(container) {
+    mountId += 1;
+    if (reportGrid) reportGrid.destroy();
+    reportGrid = null;
     container.innerHTML = '';
   }
 

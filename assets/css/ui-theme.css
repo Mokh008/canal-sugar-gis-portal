@@ -78,3 +78,173 @@ body.theme-light .mk-ui {
 
 /* Form controls don't inherit the font by default. */
 .mk-ui :is(input, select, button, textarea) { font-family: inherit; }
+
+/* =====================================================================
+   Shared pieces of the table modules (Rent, Expenses)
+     1. Page, header, toolbar
+     2. KPI strip
+     3. Grid (AG Grid, core/ui/data-grid.js)
+     4. Cards (the tables' phone layout), badges, messages
+     5. Loader, confirm dialog
+     6. Responsive
+   ===================================================================== */
+
+/* 1. PAGE, HEADER, TOOLBAR */
+.mk-page {
+  position: relative; /* column-filter popups are placed against it */
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  height: 100%;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+.mk-page > * { flex-shrink: 0; }
+
+.mk-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-base-300);
+}
+.mk-header h1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.35; }
+.mk-header p { margin: 4px 0 0; font-size: 14px; opacity: 0.7; }
+
+.mk-ui .d-tabs-box { background: var(--color-base-200); border: 1px solid var(--color-base-300); width: fit-content; max-width: 100%; box-shadow: none; }
+.mk-ui .d-tabs-box .d-tab { font-weight: 500; }
+.mk-ui .d-tabs-box .d-tab-active { background: var(--color-primary); color: var(--color-primary-content); box-shadow: none; }
+
+.mk-view { display: flex; flex-direction: column; gap: 16px; }
+.mk-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* Plain buttons sit on the page background here, so they need an outline. */
+.mk-toolbar .d-btn { --btn-color: var(--color-base-100); border-color: var(--color-base-300); }
+.mk-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mk-filters .d-select { width: auto; min-width: 160px; }
+
+.mk-panel { background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: var(--radius-box); }
+
+.mk-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mk-field > label, .mk-field__label { font-size: 13px; font-weight: 500; }
+.mk-field .d-input, .mk-field .d-select { width: 100%; }
+.mk-ui .d-input[readonly] { background: var(--color-base-200); cursor: default; }
+.mk-hint { font-size: 12.5px; opacity: 0.7; }
+.mk-hint--identity { color: var(--color-primary); opacity: 1; }
+.mk-ui .d-select option { background: var(--color-base-100); color: var(--color-base-content); }
+
+/* 2. KPI STRIP — the 1px gaps over a line-coloured background draw the
+   separators, so they stay right however the tiles wrap. */
+.mk-stats {
+  display: grid;
+  grid-template-columns: repeat(var(--mk-stats-cols, 5), minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  background: var(--color-base-300);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+}
+.mk-stats .d-stat { background: var(--color-base-100); padding: 14px 18px; width: auto; border: 0; }
+.mk-stats .d-stat-title { font-size: 13px; }
+.mk-stats .d-stat-value { font-size: 24px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.mk-stats .d-stat-figure { font-size: 18px; opacity: 0.8; }
+
+.mk-ok { color: var(--color-success); }
+.mk-bad { color: var(--color-error); }
+.mk-warn { color: var(--color-warning); }
+.mk-info { color: var(--color-info); }
+
+/* 3. GRID */
+.mk-ui .mk-grid {
+  --ag-font-family: var(--mk-font);
+  --ag-font-size: 14px;
+  --ag-active-color: var(--color-primary);
+  --ag-foreground-color: var(--color-base-content);
+  --ag-data-color: var(--color-base-content);
+  --ag-secondary-foreground-color: var(--color-base-content);
+  --ag-header-foreground-color: var(--color-base-content);
+  --ag-disabled-foreground-color: color-mix(in srgb, var(--color-base-content) 40%, transparent);
+  --ag-background-color: var(--color-base-100);
+  --ag-header-background-color: var(--color-base-200);
+  --ag-odd-row-background-color: var(--color-base-100);
+  --ag-row-hover-color: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  --ag-border-color: var(--color-base-300);
+  --ag-secondary-border-color: var(--color-base-300);
+  --ag-row-border-color: var(--color-base-300);
+  --ag-input-border-color: var(--color-base-300);
+  --ag-control-panel-background-color: var(--color-base-200);
+  --ag-menu-background-color: var(--color-base-100);
+  --ag-menu-border-color: var(--color-base-300);
+  --ag-wrapper-border-radius: var(--radius-box);
+  --ag-popup-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+/* Filter popups are attached to the page root, outside .mk-grid. */
+.mk-ui > .ag-popup, .mk-ui > .ag-theme-quartz.ag-popup {
+  --ag-font-family: var(--mk-font);
+  --ag-active-color: var(--color-primary);
+  --ag-foreground-color: var(--color-base-content);
+  --ag-data-color: var(--color-base-content);
+  --ag-secondary-foreground-color: var(--color-base-content);
+  --ag-background-color: var(--color-base-100);
+  --ag-menu-background-color: var(--color-base-100);
+  --ag-menu-border-color: var(--color-base-300);
+  --ag-border-color: var(--color-base-300);
+  --ag-input-border-color: var(--color-base-300);
+}
+.mk-grid .ag-header-cell-text { font-weight: 600; font-size: 13px; }
+.mk-grid .ag-cell { display: flex; align-items: center; }
+.mk-grid .ag-cell-wrapper { width: 100%; }
+.mk-grid .ag-paging-panel { flex-wrap: wrap; height: auto; min-height: 48px; padding-block: 6px; }
+.mk-cell-muted { opacity: 0.7; }
+.mk-cell-strong { font-weight: 600; }
+.mk-cell-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 4. CARDS, MESSAGES */
+.mk-cards { display: none; flex-direction: column; gap: 12px; }
+.mk-no-grid .mk-cards { display: flex; }
+.mk-no-grid .mk-grid-box { display: none; }
+
+.mk-card { padding: 14px 16px; }
+.mk-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.mk-card__name { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.mk-card__top .d-badge { flex-shrink: 0; }
+.mk-card__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0; }
+.mk-card__grid dt { font-size: 12px; opacity: 0.65; }
+.mk-card__grid dd { margin: 1px 0 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.mk-card__grid .is-amount { font-size: 16px; font-weight: 700; }
+
+.mk-message { padding: 40px 16px; text-align: center; font-size: 14px; }
+.mk-message i { display: block; margin-bottom: 10px; font-size: 26px; opacity: 0.45; }
+
+/* 5. LOADER (shown/hidden by Utils.showLoader/hideLoader), CONFIRM DIALOG */
+.mk-loader { position: fixed; inset: 0; z-index: var(--z-modal); display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); }
+.mk-loader__box { display: flex; align-items: center; gap: 14px; padding: 18px 24px; font-size: 14px; font-weight: 500; }
+.mk-loader .d-loading { color: var(--color-primary); }
+
+.mk-dialog { padding: 0; border: 0; color: inherit; }
+.mk-dialog .d-modal-box { max-width: 440px; border: 1px solid var(--color-base-300); }
+.mk-dialog h2 { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
+.mk-dialog p { margin: 0; font-size: 14px; line-height: 1.8; }
+.mk-dialog .d-modal-action { justify-content: flex-start; }
+
+/* 6. RESPONSIVE — cards replace the grid under 768px, as before. */
+@media (max-width: 1100px) {
+  .mk-stats { grid-template-columns: repeat(var(--mk-stats-cols-md, 3), minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .mk-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mk-stats .d-stat { padding: 12px 14px; }
+  .mk-stats .d-stat-value { font-size: 20px; }
+  .mk-stats .d-stat-figure { display: none; }
+  .mk-stats .d-stat.is-wide { grid-column: 1 / -1; }
+  .mk-grid-box { display: none; }
+  .mk-cards { display: flex; }
+}
+@media (max-width: 640px) {
+  .mk-toolbar { flex-direction: column; align-items: stretch; }
+  .mk-filters .d-select { flex: 1; min-width: 0; }
+}
+
+/* Square enough not to be mistaken for a radio button. */
+.mk-ui .d-checkbox { border-radius: 0.3rem; }
