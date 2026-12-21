@@ -1,205 +1,125 @@
 /* =====================================================================
-   MK NEXUS — Attendance Module
-   Same porting approach, token usage, and card language (top-accent
-   line, KPI icon chips, hover lift) as rent-module.css/expenses-module.css
-   — see rent-module.css's header comment for the shared rationale.
+   MK NEXUS — Attendance Module (layout only)
+   The look comes from daisyUI (assets/vendor/daisyui-mk.css, "d-"
+   classes) with the portal colours from ui-theme.css; this file only
+   places the pieces. Charts: ApexCharts (modules/attendance.js).
 
    Table of contents:
-     1. Header / date bar
-     2. KPI strip
+     1. Page / header
+     2. KPI stats
      3. Charts
-     4. Department cards — split boxes, attendance rows, name chips
-     5. Responsive
+     4. Administration cards — head, 4 boxes, rows
+     5. Unmatched names, empty state
+     6. Responsive
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
-   1. HEADER / DATE BAR
+   1. PAGE / HEADER
 --------------------------------------------------------------------- */
-.attendance-module { display: flex; flex-direction: column; gap: var(--space-5); height: 100%; overflow-y: auto; }
+.attendance-module { display: flex; flex-direction: column; gap: 18px; height: 100%; overflow-y: auto; padding-bottom: 8px; }
+/* The module is a fixed-height scrolling column: without this, a child
+   with its own overflow (daisyUI's vertical stats) shrinks to nothing. */
+.attendance-module > * { flex-shrink: 0; }
 
-.attendance-module__header {
+.att-header {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start; /* cross-start in a column flex container under dir="rtl" is the *right* edge */
-  gap: 10px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-base-300);
 }
-.attendance-module__eyebrow { color: var(--module-attendance); }
-.attendance-module__title { font-family: var(--font-display); font-size: clamp(24px, 2.6vw, 32px); font-weight: 700; color: var(--text-primary); margin-top: 6px; }
-.attendance-module__subtitle { font-size: 13.5px; color: var(--text-muted); margin-top: 6px; }
-.attendance-module__badge { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); }
+.att-header h1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.35; }
+.att-header p { margin: 4px 0 0; font-size: 14px; opacity: 0.7; }
+.att-user { margin-top: 10px; }
+.att-user:empty { display: none; }
 
-.attendance-datebar { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
-.attendance-date-input {
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-soft);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 600;
-  min-height: 44px;
-  transition: border-color var(--duration-fast) var(--ease-premium);
-}
-.attendance-date-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.attendance-date-input::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
+.att-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.att-live { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; opacity: 0.75; white-space: nowrap; }
+.att-date { width: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.att-status[hidden] { display: none; }
 
 /* ---------------------------------------------------------------------
-   2. KPI STRIP — same recipe as .rent-kpi/.expenses-kpi
+   2. KPI STATS
 --------------------------------------------------------------------- */
-.attendance-kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; transition: opacity var(--duration-fast) var(--ease-premium); }
-.attendance-kpi-strip.is-loading { opacity: 0.55; pointer-events: none; }
-.attendance-kpi {
-  position: relative;
-  overflow: hidden;
-  padding: 16px;
-  text-align: center;
-  border-radius: var(--card-radius);
-  border: var(--card-border);
-  background: var(--card-bg);
-  box-shadow: var(--card-shadow);
-  transition: transform var(--duration-base) var(--ease-premium), border-color var(--duration-base) var(--ease-premium), box-shadow var(--duration-base) var(--ease-premium);
-}
-.attendance-kpi::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 50% -10%, rgba(82, 201, 155, 0.14), transparent 60%);
-  pointer-events: none;
-}
-.attendance-kpi:hover { transform: translateY(-3px); border-color: rgba(82, 201, 155, 0.28); box-shadow: 0 22px 44px rgba(0, 0, 0, 0.26); }
-
-.attendance-kpi__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  margin-bottom: 10px;
-  background: var(--module-attendance-soft);
-  color: var(--module-attendance);
-  font-size: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-.attendance-kpi__icon--success { background: var(--success-soft); color: var(--success); }
-.attendance-kpi__icon--danger { background: var(--danger-soft); color: var(--danger-text); }
-
-.attendance-kpi__label { display: block; font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
-.attendance-kpi__value { display: block; font-family: var(--font-display); font-size: clamp(22px, 3vw, 34px); font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.attendance-kpi__value--success { color: var(--success); }
-.attendance-kpi__value--danger { color: var(--danger); }
+.att-stats { width: 100%; transition: opacity 150ms ease; }
+.att-stats.is-loading { opacity: 0.6; }
+.att-stats .d-stat-value { font-variant-numeric: tabular-nums; }
+.att-stats .d-stat-figure { font-size: 22px; opacity: 0.85; }
 
 /* ---------------------------------------------------------------------
    3. CHARTS
 --------------------------------------------------------------------- */
-.attendance-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--card-radius);
-  border: var(--card-border);
-  background: var(--card-bg);
-  box-shadow: var(--card-shadow);
-  padding: var(--space-5);
-  transition: transform var(--duration-base) var(--ease-premium), border-color var(--duration-base) var(--ease-premium), box-shadow var(--duration-base) var(--ease-premium);
-}
-.attendance-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--module-attendance), transparent);
-  opacity: 0.45;
-}
-
-.attendance-charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
-.attendance-chart-card canvas { width: 100% !important; }
+.att-charts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+.att-charts[hidden] { display: none; }
+.att-charts .d-card-body { padding: 16px 18px; gap: 4px; }
+.att-chart { min-height: 260px; }
 
 /* ---------------------------------------------------------------------
-   4. DEPARTMENT CARDS
+   4. ADMINISTRATION CARDS
 --------------------------------------------------------------------- */
-.attendance-dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr)); gap: var(--space-4); }
+.att-depts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(560px, 100%), 1fr)); gap: 16px; align-items: start; }
 
-.attendance-dept-card__title {
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  color: var(--text-primary);
-  margin-bottom: 14px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line-soft);
+.att-dept { overflow: hidden; }
+.att-dept__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--color-base-300);
 }
+.att-dept__title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.att-dept__sub { display: block; font-size: 12.5px; font-weight: 400; opacity: 0.65; }
+.att-dept__summary { display: flex; gap: 6px; flex-wrap: wrap; }
 
-.attendance-split { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
-.attendance-split--out { margin-top: 12px; }
+/* 4 boxes: present / absent on top, left / didn't sign out below */
+.att-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.att-split + .att-split { border-top: 1px solid var(--color-base-300); }
+.att-box { min-width: 0; padding: 12px 16px 14px; max-height: 340px; overflow-y: auto; }
+.att-box + .att-box { border-right: 1px solid var(--color-base-300); background: var(--color-base-200); }
 
-.attendance-inner-box {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  font-size: 13px;
-  max-height: 320px;
-  overflow-y: auto;
-}
-.attendance-inner-box b {
-  display: block;
-  margin-bottom: 10px;
-  color: var(--module-attendance);
-  font-family: var(--font-display);
-  font-size: 13px;
-  letter-spacing: 0.5px;
-}
+.att-box__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 14px; font-weight: 600; }
 
-.attendance-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px dashed var(--line-soft); }
-.attendance-row:last-child { border-bottom: none; }
-.attendance-row__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.attendance-row__name { font-weight: 700; font-size: 13px; color: var(--text-primary); flex: 1; min-width: 0; }
-.attendance-row__time {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #04140f;
-  background: var(--accent-gradient);
-  padding: 3px 9px;
-  border-radius: 7px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.attendance-row__loc { color: var(--harvest-gold); font-size: 12px; line-height: 1.4; word-break: break-word; overflow-wrap: break-word; }
-.attendance-row__loc--link { text-decoration: none; cursor: pointer; }
-.attendance-row__loc--link:hover,
-.attendance-row__loc--link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.att-row { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--color-base-300); }
+.att-row:last-child { border-bottom: none; padding-bottom: 0; }
+.att-row__top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.att-row__name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-row__time { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.att-row__loc { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; font-size: 12.5px; opacity: 0.75; overflow-wrap: anywhere; }
+.att-row__loc i { font-size: 11px; flex-shrink: 0; }
+a.att-row__loc { opacity: 1; }
 
-.attendance-name-chip { display: block; padding: 4px 0; color: var(--text-secondary); font-size: 13px; font-weight: 500; border-bottom: 1px dashed rgba(255, 255, 255, 0.04); }
-.attendance-name-chip:last-child { border-bottom: none; }
-
-.attendance-empty-hint { color: var(--text-muted); font-size: 12px; }
-
-/* Region's administration, shown beside the region name on each card */
-.attendance-dept-card__sub { margin-inline-start: 8px; color: var(--text-muted); font-size: 11.5px; font-weight: 500; }
-
-/* Loading / error line above the KPIs (the attendance backend is slow) */
-.attendance-status { padding: 10px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.03); color: var(--text-secondary); font-size: 12.5px; }
-.attendance-status--error { color: var(--danger-text); background: var(--danger-soft); border-color: rgba(224, 122, 106, 0.35); }
-
-/* Shown when the viewer's Org Chart team is empty */
-.attendance-empty-state { grid-column: 1 / -1; text-align: center; padding: 28px 16px; color: var(--text-muted); font-size: 13.5px; }
-
-/* Admin-only list of fingerprint names that matched nobody in the Org Chart */
-.attendance-unmatched { margin-top: 14px; }
-.attendance-unmatched summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
-.attendance-unmatched__hint { margin: 10px 0; color: var(--text-muted); font-size: 12px; line-height: 1.6; }
+.att-name { padding: 6px 0; font-size: 13.5px; border-bottom: 1px solid var(--color-base-300); }
+.att-name:last-child { border-bottom: none; }
+.att-empty { display: block; padding: 6px 0; font-size: 13px; opacity: 0.55; }
 
 /* ---------------------------------------------------------------------
-   5. RESPONSIVE
+   5. UNMATCHED NAMES (admin), EMPTY STATE
 --------------------------------------------------------------------- */
+.att-unmatched[hidden] { display: none; }
+.att-unmatched .d-collapse-title { font-size: 14px; font-weight: 600; }
+.att-unmatched p { margin: 0 0 10px; font-size: 13px; line-height: 1.7; opacity: 0.75; }
+.att-unmatched .d-badge { margin: 0 0 6px 6px; }
+.att-empty-state { grid-column: 1 / -1; }
+
+/* ---------------------------------------------------------------------
+   6. RESPONSIVE
+--------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  .att-charts { grid-template-columns: 1fr; }
+}
 @media (max-width: 768px) {
-  .attendance-charts-grid { grid-template-columns: 1fr; }
-  .attendance-split { grid-template-columns: 1fr; }
-  .attendance-dept-grid { grid-template-columns: 1fr; }
+  .att-split { grid-template-columns: 1fr; }
+  .att-box + .att-box { border-right: none; border-top: 1px solid var(--color-base-300); }
+  .att-tools { width: 100%; justify-content: space-between; }
 }
 
-@media (max-width: 480px) {
-  .attendance-kpi__value { font-size: 22px; }
-}
+/* Surfaces / colours that Tailwind utilities would give (not used here) */
+.att-stats, .att-charts .d-card, .att-dept, .att-unmatched .d-collapse { background: var(--color-base-100); }
+.att-stats { border: 1px solid var(--color-base-300); }
+.att-ok { color: var(--color-success); }
+.att-bad { color: var(--color-error); }

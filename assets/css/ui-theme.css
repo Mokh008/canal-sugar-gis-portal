@@ -1,0 +1,80 @@
+/* =====================================================================
+   MK NEXUS — daisyUI theme for the work modules
+   assets/vendor/daisyui-mk.css (built by tools/build-daisyui.py) holds
+   daisyUI's components with a "d-" prefix (d-btn, d-card, d-stat ...)
+   but no colours. This file gives them the portal's colours, on any
+   element with the .mk-ui class (each module's root), in both themes:
+   dark by default, light under body.theme-light (core/ui/header.js).
+
+   Font: Readex Pro (loaded in index.html).
+   ===================================================================== */
+
+.mk-ui {
+  color-scheme: dark;
+  --mk-font: 'Readex Pro', var(--font-body), system-ui, sans-serif;
+
+  --color-base-100: #0f1c19;
+  --color-base-200: #0a1412;
+  --color-base-300: #22332e;
+  --color-base-content: #e6eeeb;
+
+  --color-primary: #3fae86;
+  --color-primary-content: #03140e;
+  --color-secondary: #c3af8e;
+  --color-secondary-content: #1d160a;
+  --color-accent: #e3b567;
+  --color-accent-content: #241703;
+  --color-neutral: #24342f;
+  --color-neutral-content: #e6eeeb;
+
+  --color-info: #6ea8dc;
+  --color-info-content: #04121f;
+  --color-success: #4fbf93;
+  --color-success-content: #03140e;
+  --color-warning: #e0a13a;
+  --color-warning-content: #241703;
+  --color-error: #e07a6a;
+  --color-error-content: #2a0b06;
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+
+  font-family: var(--mk-font);
+  color: var(--color-base-content);
+}
+
+body.theme-light .mk-ui {
+  color-scheme: light;
+
+  --color-base-100: #ffffff;
+  --color-base-200: #f3f6f5;
+  --color-base-300: #dfe6e3;
+  --color-base-content: #14211d;
+
+  --color-primary: #1f7a5a;
+  --color-primary-content: #ffffff;
+  --color-secondary: #8a6d3b;
+  --color-secondary-content: #ffffff;
+  --color-accent: #9a6a14;
+  --color-accent-content: #ffffff;
+  --color-neutral: #24342f;
+  --color-neutral-content: #ffffff;
+
+  --color-info: #2f6fae;
+  --color-info-content: #ffffff;
+  --color-success: #1f8a64;
+  --color-success-content: #ffffff;
+  --color-warning: #b7791f;
+  --color-warning-content: #ffffff;
+  --color-error: #c0503e;
+  --color-error-content: #ffffff;
+}
+
+/* Form controls don't inherit the font by default. */
+.mk-ui :is(input, select, button, textarea) { font-family: inherit; }

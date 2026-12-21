@@ -4,15 +4,15 @@ window.MKNexus = window.MKNexus || {};
    mokh008.github.io/Attendance-Dashboard into the MK Nexus shell/design
    system. Backend contract untouched — see api/attendance-config.js.
 
-   Differences from the source site, by design (same choices as the
-   Rent/Expenses ports):
-     - MK Nexus tokens instead of the source's own mk-theme.css; Chart.js
-       colors are hardcoded to match those tokens (Chart.js needs literal
-       color values, not CSS custom properties).
+   Look: daisyUI components ("d-" classes, assets/vendor/daisyui-mk.css)
+   in the portal colours (assets/css/ui-theme.css, .mk-ui on the module
+   root), Readex Pro, and ApexCharts for the two charts. Chart colours are
+   read from the same daisyUI variables at draw time and redrawn when the
+   header's light/dark toggle flips body.theme-light.
+
+   Differences from the source site, by design:
      - No separate login/auth-guard redirect — you're already
        authenticated to be inside the shell at all.
-     - Card top-accent line, KPI icons, hover-lift, and a GSAP entrance
-       fade — same visual language as the Rent/Expenses modules.
 
    WHO YOU SEE COMES FROM THE ORG CHART. The source site (and this port,
    until now) shipped a hardcoded engineer-name -> region table. That table
@@ -41,10 +41,13 @@ window.MKNexus = window.MKNexus || {};
 MKNexus.AttendanceModule = (function () {
   let containerEl = null;
   let dateInput, totalCountEl, inCountEl, outCountEl, userBadgeEl, departmentsBoxEl, unmatchedBoxEl;
+  let totalSubEl, inSubEl, outSubEl;
   let barChart = null;
   let pieChart = null;
   let refreshTimer = null;
   let statusEl, chartsGridEl;
+  let lastChartArgs = null; // kept so the charts can be redrawn when the theme flips
+  let themeObserver = null;
 
   // Built from the Org Chart on every mount (see applyScope()).
   let groups = []; // [{ key, title, subtitle, members: [teamMember] }] — one per administration
@@ -135,36 +138,53 @@ MKNexus.AttendanceModule = (function () {
   ------------------------------------------------------------------- */
   function template() {
     return `
-      <div class="attendance-module" dir="rtl">
-        <div class="attendance-module__header">
-          <div class="attendance-module__heading">
-            <span class="type-eyebrow attendance-module__eyebrow">ATTENDANCE OPERATIONS</span>
-            <h1 class="attendance-module__title">لوحة متابعة الحضور</h1>
-            <p class="attendance-module__subtitle">حضور وانصراف مهندسي فريقك حسب الإدارة، بتحديث تلقائي كل 30 ثانية</p>
+      <div class="attendance-module mk-ui" dir="rtl">
+        <div class="att-header">
+          <div>
+            <h1>لوحة متابعة الحضور</h1>
+            <p>حضور وانصراف مهندسي فريقك حسب الإدارة، بتحديث تلقائي كل 30 ثانية</p>
+            <span class="att-user d-badge d-badge-ghost" id="attUserBadge"></span>
           </div>
-          <span class="attendance-module__badge" id="attUserBadge"></span>
+          <div class="att-tools">
+            <span class="att-live"><span class="d-status d-status-success"></span>تحديث تلقائي</span>
+            <input type="date" class="d-input att-date" id="attDatePicker" aria-label="تاريخ اليوم المعروض">
+          </div>
         </div>
 
-        <div class="attendance-datebar">
-          <i class="fa-regular fa-calendar"></i>
-          <input type="date" class="attendance-date-input" id="attDatePicker">
+        <div class="att-status d-alert d-alert-soft" id="attStatus" role="status" hidden></div>
+
+        <div class="att-stats d-stats d-stats-vertical md:d-stats-horizontal">
+          <div class="d-stat">
+            <div class="d-stat-figure"><i class="fa-solid fa-users"></i></div>
+            <div class="d-stat-title">إجمالي المهندسين</div>
+            <div class="d-stat-value" id="attTotalCount">0</div>
+            <div class="d-stat-desc" id="attTotalSub"></div>
+          </div>
+          <div class="d-stat">
+            <div class="d-stat-figure att-ok"><i class="fa-solid fa-user-check"></i></div>
+            <div class="d-stat-title">حضر</div>
+            <div class="d-stat-value att-ok" id="attInCount">0</div>
+            <div class="d-stat-desc" id="attInSub"></div>
+          </div>
+          <div class="d-stat">
+            <div class="d-stat-figure att-bad"><i class="fa-solid fa-user-xmark"></i></div>
+            <div class="d-stat-title">غاب</div>
+            <div class="d-stat-value att-bad" id="attOutCount">0</div>
+            <div class="d-stat-desc" id="attOutSub"></div>
+          </div>
         </div>
 
-        <div class="attendance-status" id="attStatus" hidden></div>
-
-        <div class="attendance-kpi-strip">
-          <div class="attendance-kpi"><span class="attendance-kpi__icon"><i class="fa-solid fa-users"></i></span><span class="attendance-kpi__label">إجمالي المهندسين</span><span class="attendance-kpi__value" id="attTotalCount">0</span></div>
-          <div class="attendance-kpi"><span class="attendance-kpi__icon attendance-kpi__icon--success"><i class="fa-solid fa-user-check"></i></span><span class="attendance-kpi__label">حضر</span><span class="attendance-kpi__value attendance-kpi__value--success" id="attInCount">0</span></div>
-          <div class="attendance-kpi"><span class="attendance-kpi__icon attendance-kpi__icon--danger"><i class="fa-solid fa-user-xmark"></i></span><span class="attendance-kpi__label">غاب</span><span class="attendance-kpi__value attendance-kpi__value--danger" id="attOutCount">0</span></div>
+        <div class="att-charts" id="attChartsGrid" hidden>
+          <div class="d-card d-card-border">
+            <div class="d-card-body"><h2 class="d-card-title">الحضور حسب الإدارة</h2><div class="att-chart" id="attDeptChart"></div></div>
+          </div>
+          <div class="d-card d-card-border">
+            <div class="d-card-body"><h2 class="d-card-title">حضر / غاب</h2><div class="att-chart" id="attPieChart"></div></div>
+          </div>
         </div>
 
-        <div class="attendance-charts-grid" id="attChartsGrid" hidden>
-          <div class="attendance-card attendance-chart-card"><canvas id="attDeptChart"></canvas></div>
-          <div class="attendance-card attendance-chart-card"><canvas id="attPieChart"></canvas></div>
-        </div>
-
-        <div class="attendance-dept-grid" id="attDepartmentsBox"></div>
-        <div class="attendance-unmatched" id="attUnmatchedBox" hidden></div>
+        <div class="att-depts" id="attDepartmentsBox"></div>
+        <div class="att-unmatched" id="attUnmatchedBox" hidden></div>
       </div>`;
   }
 
@@ -183,32 +203,36 @@ MKNexus.AttendanceModule = (function () {
     return '';
   }
 
+  // One fingerprint (IN or OUT): name, time, and where it was taken.
   function buildAttRow(row) {
     const url = mapUrlOf(row);
-    const locInner = `<i class="fa-solid fa-location-dot"></i> ${escapeHtml(row.location || '')}`;
+    const locInner = `<i class="fa-solid fa-location-dot"></i><span>${escapeHtml(row.location || '')}</span>`;
     const loc = url
-      ? `<a class="attendance-row__loc attendance-row__loc--link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="فتح الموقع على الخريطة">${locInner}</a>`
-      : `<span class="attendance-row__loc">${locInner}</span>`;
+      ? `<a class="att-row__loc d-link d-link-hover d-link-accent" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="فتح الموقع على الخريطة">${locInner}</a>`
+      : `<span class="att-row__loc">${locInner}</span>`;
     return `
-      <div class="attendance-row">
-        <div class="attendance-row__top">
-          <span class="attendance-row__name">${escapeHtml(shortName(row.name))}</span>
-          <span class="attendance-row__time"><i class="fa-regular fa-clock"></i> ${escapeHtml(formatSheetTime(row.time))}</span>
+      <div class="att-row">
+        <div class="att-row__top">
+          <span class="att-row__name">${escapeHtml(shortName(row.name))}</span>
+          <span class="att-row__time d-badge d-badge-ghost d-badge-sm" dir="ltr">${escapeHtml(formatSheetTime(row.time))}</span>
         </div>
         ${loc}
       </div>`;
   }
 
   function renderGroups(stats) {
-    const emptyRow = "<span class='attendance-empty-hint'>-</span>";
+    const emptyRow = "<span class='att-empty'>-</span>";
 
     if (!groups.length) {
       const hint = MKNexus.Access.isAdmin()
         ? 'لسه محدش متوزّع على مناطق — وزّع المهندسين من موديول Org Chart.'
         : 'مفيش مهندسين تابعين ليك في الهيكل التنظيمي. الأدمن بيوزّعهم من موديول Org Chart.';
-      departmentsBoxEl.innerHTML = `<div class="attendance-card attendance-empty-state">${escapeHtml(hint)}</div>`;
+      departmentsBoxEl.innerHTML = `<div class="att-empty-state d-alert d-alert-info d-alert-soft">${escapeHtml(hint)}</div>`;
       return;
     }
+
+    const boxHead = (statusClass, label, count) =>
+      `<div class="att-box__head"><span class="d-status ${statusClass}"></span>${label}<span class="d-badge d-badge-sm">${count}</span></div>`;
 
     departmentsBoxEl.innerHTML = groups.map((group) => {
       const stat = stats.get(group.key);
@@ -217,19 +241,25 @@ MKNexus.AttendanceModule = (function () {
       const notOut = present.filter((m) => !stat.outById.has(m.userId));
       const leftMembers = group.members.filter((m) => stat.outById.has(m.userId));
 
-      const rowsOf = (list, byId) => list.map((m) => { return buildAttRow(byId.get(m.userId)); }).join('') || emptyRow;
-      const chipsOf = (list) => list.map((m) => `<span class="attendance-name-chip">${escapeHtml(shortName(m.name))}</span>`).join('') || emptyRow;
+      const rowsOf = (list, byId) => list.map((m) => buildAttRow(byId.get(m.userId))).join('') || emptyRow;
+      const namesOf = (list) => list.map((m) => `<div class="att-name">${escapeHtml(shortName(m.name))}</div>`).join('') || emptyRow;
 
       return `
-        <div class="attendance-card attendance-dept-card">
-          <h4 class="attendance-dept-card__title">${escapeHtml(group.title)}${group.subtitle ? ` <small class="attendance-dept-card__sub">${escapeHtml(group.subtitle)}</small>` : ''}</h4>
-          <div class="attendance-split">
-            <div class="attendance-inner-box"><b>حضر (${present.length})</b>${rowsOf(present, stat.inById)}</div>
-            <div class="attendance-inner-box"><b>غاب (${absent.length})</b>${chipsOf(absent)}</div>
+        <div class="att-dept d-card d-card-border">
+          <div class="att-dept__head">
+            <h3 class="att-dept__title">${escapeHtml(group.title)}${group.subtitle ? `<small class="att-dept__sub">${escapeHtml(group.subtitle)}</small>` : ''}</h3>
+            <div class="att-dept__summary">
+              <span class="d-badge d-badge-success d-badge-soft">حضر ${present.length} من ${group.members.length}</span>
+              <span class="d-badge d-badge-info d-badge-soft">انصرف ${leftMembers.length}</span>
+            </div>
           </div>
-          <div class="attendance-split attendance-split--out">
-            <div class="attendance-inner-box"><b>انصرف (${leftMembers.length})</b>${rowsOf(leftMembers, stat.outById)}</div>
-            <div class="attendance-inner-box"><b>لم يبصم انصراف</b>${chipsOf(notOut)}</div>
+          <div class="att-split">
+            <div class="att-box">${boxHead('d-status-success', 'حضر', present.length)}${rowsOf(present, stat.inById)}</div>
+            <div class="att-box">${boxHead('d-status-error', 'غاب', absent.length)}${namesOf(absent)}</div>
+          </div>
+          <div class="att-split">
+            <div class="att-box">${boxHead('d-status-info', 'انصرف', leftMembers.length)}${rowsOf(leftMembers, stat.outById)}</div>
+            <div class="att-box">${boxHead('d-status-warning', 'لم يبصم انصراف', notOut.length)}${namesOf(notOut)}</div>
           </div>
         </div>`;
     }).join('');
@@ -245,88 +275,117 @@ MKNexus.AttendanceModule = (function () {
     if (!MKNexus.Access.isAdmin() || !names.length) { unmatchedBoxEl.hidden = true; unmatchedBoxEl.innerHTML = ''; return; }
     unmatchedBoxEl.hidden = false;
     unmatchedBoxEl.innerHTML = `
-      <details class="attendance-card">
-        <summary>بصمات لأسماء غير مسجّلة في الهيكل (${names.length})</summary>
-        <p class="attendance-unmatched__hint">لو الاسم ده لمهندس، طابقه مع اسم المستخدم أو حط الاسم كما يظهر في جهاز البصمة في خانة «اسم البصمة» من الإعدادات.</p>
-        <div>${names.map((n) => `<span class="attendance-name-chip">${escapeHtml(n)}</span>`).join('')}</div>
+      <details class="d-collapse d-collapse-arrow d-card-border">
+        <summary class="d-collapse-title">بصمات لأسماء غير مسجّلة في الهيكل (${names.length})</summary>
+        <div class="d-collapse-content">
+          <p>لو الاسم ده لمهندس، طابقه مع اسم المستخدم أو حط الاسم كما يظهر في جهاز البصمة في خانة «اسم البصمة» من الإعدادات.</p>
+          <div>${names.map((n) => `<span class="d-badge d-badge-outline">${escapeHtml(n)}</span>`).join('')}</div>
+        </div>
       </details>`;
   }
 
-  function drawCharts(stats, inCount, roleTotal) {
-    if (typeof Chart === 'undefined') return;
-    if (barChart) barChart.destroy();
-    if (pieChart) pieChart.destroy();
-
-    const gridColor = 'rgba(255, 255, 255, 0.05)';
-    const labelColor = '#86988f';
-
-    const baseOpts = {
-      responsive: true,
-      maintainAspectRatio: true,
-      aspectRatio: window.innerWidth < 600 ? 1.3 : 2,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: 'rgba(9, 33, 27, 0.92)', borderColor: 'rgba(82, 201, 155, 0.3)',
-          borderWidth: 1, titleColor: '#f1f5f3', bodyColor: '#b9c9c2', padding: 12, cornerRadius: 10,
-        },
-      },
-      scales: {
-        x: { grid: { color: gridColor }, ticks: { color: labelColor, maxRotation: 30 } },
-        y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: labelColor } },
-      },
+  // ApexCharts needs literal colours: read them from the daisyUI theme
+  // variables (ui-theme.css) on the module root, so the charts follow the
+  // light/dark theme like everything else.
+  function chartColors() {
+    const css = getComputedStyle(containerEl.querySelector('.attendance-module'));
+    const v = (name) => css.getPropertyValue(name).trim();
+    return {
+      present: v('--color-success'),
+      absent: v('--color-error'),
+      text: v('--color-base-content'),
+      line: v('--color-base-300'),
+      surface: v('--color-base-100'),
+      font: css.fontFamily,
+      dark: !document.body.classList.contains('theme-light'),
     };
+  }
 
-    barChart = new Chart(document.getElementById('attDeptChart'), {
-      type: 'bar',
-      data: {
-        labels: groups.map((g) => g.title),
-        datasets: [{
-          data: groups.map((g) => stats.get(g.key)?.inById.size || 0),
-          backgroundColor: 'rgba(82, 201, 155, 0.7)',
-          borderColor: '#3a9678',
-          borderWidth: 1,
-          borderRadius: 8,
-        }],
-      },
-      options: {
-        ...baseOpts,
-        plugins: { ...baseOpts.plugins, title: { display: true, text: 'حضور حسب الإدارة', color: '#b9c9c2', font: { size: 13 } } },
-      },
+  function destroyCharts() {
+    if (barChart) { barChart.destroy(); barChart = null; }
+    if (pieChart) { pieChart.destroy(); pieChart = null; }
+  }
+
+  function drawCharts(stats, inCount, roleTotal) {
+    if (typeof ApexCharts === 'undefined' || !containerEl) return;
+    lastChartArgs = [stats, inCount, roleTotal];
+    destroyCharts();
+
+    const c = chartColors();
+    const base = { fontFamily: c.font, background: 'transparent', foreColor: c.text, toolbar: { show: false }, animations: { enabled: !prefersReducedMotion() } };
+    const theme = { mode: c.dark ? 'dark' : 'light' };
+
+    // Arabic reading order: first administration on the right.
+    const ordered = [...groups].reverse();
+    barChart = new ApexCharts(document.getElementById('attDeptChart'), {
+      chart: { ...base, type: 'bar', height: 260 },
+      theme,
+      colors: [c.present],
+      series: [{ name: 'حضر', data: ordered.map((g) => stats.get(g.key)?.inById.size || 0) }],
+      xaxis: { categories: ordered.map((g) => g.title), axisBorder: { color: c.line }, axisTicks: { show: false } },
+      yaxis: { opposite: true, forceNiceScale: true, labels: { formatter: (v) => Math.round(v) } },
+      plotOptions: { bar: { borderRadius: 6, columnWidth: '45%', dataLabels: { position: 'top' } } },
+      dataLabels: { enabled: true, offsetY: -20, style: { colors: [c.text], fontWeight: 600 } },
+      grid: { borderColor: c.line, strokeDashArray: 4 },
+      tooltip: { theme: theme.mode },
     });
+    barChart.render();
 
-    pieChart = new Chart(document.getElementById('attPieChart'), {
-      type: 'doughnut',
-      data: {
-        labels: ['حضر', 'غاب'],
-        datasets: [{
-          data: [inCount, roleTotal - inCount],
-          backgroundColor: ['rgba(82, 201, 155, 0.85)', 'rgba(224, 122, 106, 0.75)'],
-          borderColor: ['#52c99b', '#e07a6a'],
-          borderWidth: 2,
-          hoverOffset: 8,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: true,
-        cutout: '65%',
-        plugins: {
-          legend: { position: 'bottom', labels: { color: '#b9c9c2', font: { size: 12 }, padding: 16 } },
-          tooltip: baseOpts.plugins.tooltip,
+    const absentCount = roleTotal - inCount;
+    pieChart = new ApexCharts(document.getElementById('attPieChart'), {
+      chart: { ...base, type: 'donut', height: 260 },
+      theme,
+      colors: [c.present, c.absent],
+      series: [inCount, absentCount],
+      labels: ['حضر', 'غاب'],
+      legend: { position: 'bottom' },
+      stroke: { colors: [c.surface], width: 3 },
+      dataLabels: { enabled: false },
+      plotOptions: {
+        pie: {
+          donut: {
+            size: '68%',
+            labels: {
+              show: true,
+              total: { show: true, label: 'نسبة الحضور', formatter: () => (roleTotal ? `${Math.round((inCount / roleTotal) * 100)}%` : '—') },
+            },
+          },
         },
       },
+      tooltip: { theme: theme.mode },
     });
+    pieChart.render();
+  }
+
+  // The header's sun/moon button toggles body.theme-light — redraw the
+  // charts so their colours follow.
+  function watchTheme() {
+    themeObserver?.disconnect();
+    themeObserver = new MutationObserver(() => { if (lastChartArgs && containerEl) drawCharts(...lastChartArgs); });
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
 
   function emptyStats() {
     return new Map(groups.map((g) => [g.key, { inById: new Map(), outById: new Map() }]));
   }
 
+  // Line under each KPI: number of administrations, and the present/absent
+  // share of the team (blank until fingerprints arrive).
+  function setKpiSubs(total, present) {
+    const adminCount = groups.filter((g) => g.key !== '__unassigned__').length;
+    totalSubEl.textContent = adminCount ? `في ${adminCount} ${adminCount === 1 ? 'إدارة' : 'إدارات'}` : '';
+    const pct = (n) => (total ? `${Math.round((n / total) * 100)}% من الفريق` : '');
+    inSubEl.textContent = present == null ? '' : pct(present);
+    outSubEl.textContent = present == null ? '' : pct(total - present);
+  }
+
   function setStatus(text, isError) {
     statusEl.hidden = !text;
-    statusEl.textContent = text || '';
-    statusEl.classList.toggle('attendance-status--error', Boolean(isError));
+    statusEl.classList.toggle('d-alert-error', Boolean(isError));
+    statusEl.classList.toggle('d-alert-info', !isError);
+    statusEl.innerHTML = text
+      ? `${isError ? '<i class="fa-solid fa-triangle-exclamation"></i>' : '<span class="d-loading d-loading-spinner d-loading-sm"></span>'}<span>${escapeHtml(text)}</span>`
+      : '';
   }
 
   // Draws the team (regions + people, everyone still "absent") without any
@@ -337,7 +396,10 @@ MKNexus.AttendanceModule = (function () {
     totalCountEl.textContent = String(allMembers.length);
     inCountEl.textContent = '…';
     outCountEl.textContent = '…';
+    setKpiSubs(allMembers.length, null);
     chartsGridEl.hidden = true;
+    lastChartArgs = null;
+    destroyCharts();
     renderGroups(emptyStats());
     renderUnmatched([]);
   }
@@ -352,7 +414,7 @@ MKNexus.AttendanceModule = (function () {
     const seq = ++requestSeq;
     const stillCurrent = () => seq === requestSeq && Boolean(containerEl);
     window.clearTimeout(refreshTimer);
-    const kpiStrip = containerEl?.querySelector('.attendance-kpi-strip');
+    const kpiStrip = containerEl?.querySelector('.att-stats');
     kpiStrip?.classList.add('is-loading');
     // Only the very first load of a date is worth announcing — background
     // refreshes update the screen silently.
@@ -390,6 +452,7 @@ MKNexus.AttendanceModule = (function () {
         totalCountEl.textContent = String(total);
         inCountEl.textContent = String(presentCount);
         outCountEl.textContent = String(total - presentCount);
+        setKpiSubs(total, presentCount);
 
         chartsGridEl.hidden = false;
         renderGroups(stats);
@@ -402,7 +465,7 @@ MKNexus.AttendanceModule = (function () {
         // just say what happened — a full error page would flicker on every
         // transient failure.
         setStatus(`تعذر تحميل البصمات (${error?.message || 'خطأ غير معروف'}) — هتتعاد المحاولة تلقائياً.`, true);
-        MKNexus.Toast?.error(error?.message || 'Couldn\u2019t refresh attendance data — showing the last known values.');
+        MKNexus.Toast?.error(error?.message || 'Couldn’t refresh attendance data — showing the last known values.');
       })
       .finally(() => {
         if (!stillCurrent()) return;
@@ -424,12 +487,16 @@ MKNexus.AttendanceModule = (function () {
     unmatchedBoxEl = document.getElementById('attUnmatchedBox');
     statusEl = document.getElementById('attStatus');
     chartsGridEl = document.getElementById('attChartsGrid');
+    totalSubEl = document.getElementById('attTotalSub');
+    inSubEl = document.getElementById('attInSub');
+    outSubEl = document.getElementById('attOutSub');
   }
 
   function mount(container) {
     containerEl = container;
     container.innerHTML = template();
     cacheDom();
+    watchTheme();
     const thisMount = ++mountId;
 
     const profile = MKNexus.SessionData?.profile;
@@ -441,7 +508,7 @@ MKNexus.AttendanceModule = (function () {
     dateInput.addEventListener('change', () => { showStructure(); loadDashboard(); });
 
     if (typeof gsap !== 'undefined' && !prefersReducedMotion()) {
-      gsap.fromTo([containerEl.querySelector('.attendance-module__header'), containerEl.querySelector('.attendance-datebar')],
+      gsap.fromTo([containerEl.querySelector('.att-header'), containerEl.querySelector('.att-stats')],
         { opacity: 0, y: 14 },
         { opacity: 1, y: 0, duration: 0.5, stagger: 0.08, ease: 'power2.out' });
     }
@@ -469,11 +536,13 @@ MKNexus.AttendanceModule = (function () {
   function unmount(container) {
     mountId++; // invalidates a mount() still waiting on the Org Chart scope
     requestSeq++; // ...and a fingerprint request still in flight
-    containerEl = null;
     window.clearTimeout(refreshTimer);
     refreshTimer = null;
-    if (barChart) { barChart.destroy(); barChart = null; }
-    if (pieChart) { pieChart.destroy(); pieChart = null; }
+    destroyCharts();
+    themeObserver?.disconnect();
+    themeObserver = null;
+    lastChartArgs = null;
+    containerEl = null;
     container.innerHTML = '';
   }
 
