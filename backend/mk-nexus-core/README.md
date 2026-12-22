@@ -11,7 +11,40 @@ replacing the existing ones of the same name. Files not listed here
 `handleGet*_`/`handleCreate*_`/etc. handlers live — weren't shared for
 this review, so they're untouched and not included here.
 
-## Org Chart is the single source of truth (latest — read this first)
+## Family phones — Operations module (latest)
+
+New file **`family-phones.gs`** + small additions to `config.gs`
+(`SHEETS.FAMILY_PHONES`, four `ACTIONS`, `ENTITY_TYPES.FAMILY_PHONE`) and
+`router.gs` (four routes). Frontend: `assets/js/modules/operations.js`.
+
+Each engineer registers the Etisalat Family lines they took through the
+company. Only the phone number is typed; the owner comes from the
+session (`context.user`), never from the request.
+
+```
+Family_Phones   ID | UserID | EngineerID | Name | Phone | CreatedAt   <- auto-created
+```
+
+| Action | Who | What |
+|---|---|---|
+| `getMyFamilyPhones` | any account | the caller's own numbers |
+| `addFamilyPhones` (POST, `phones: [...]`) | any account | add numbers — all-or-nothing |
+| `deleteFamilyPhone` (POST, `id`) | any account | delete one of the caller's own |
+| `getFamilyPhonesReport` | Admin | every number (Excel export) |
+
+Rules, checked server-side (the frontend repeats them only for instant
+feedback): exactly 11 digits starting with `011`; at most **10 per
+engineer in total**; a number can be registered once company-wide.
+Arabic-Indic digits (`٠١١…`) are accepted and converted. The Phone column
+is text-formatted so Sheets keeps the leading 0.
+
+**To deploy:** add `family-phones.gs` to the Apps Script project, paste
+the updated `config.gs` and `router.gs`, then **Deploy → Manage
+deployments → Edit → New version** (keeps the same `/exec` URL, so
+`api/config.js` needs no change). Until then, the module shows
+"الخادم لسه محتاج تحديث".
+
+## Org Chart is the single source of truth (read this first)
 
 **The Users sheet is now descriptive only** (name, username, email, role,
 `EngineerID`, optional `AttendanceName`, active flag). *Who manages which

@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="assets/css/attendance-module.css?v=5">
   <link rel="stylesheet" href="assets/css/settings-module.css?v=2">
   <link rel="stylesheet" href="assets/css/org-chart-module.css?v=5">
+  <link rel="stylesheet" href="assets/css/operations-module.css?v=1">
   <!-- overrides.css removed: its ~18 hardcoded-color patch rules were
        folded back into tokens.css/shell.css/style.css using design
        tokens (see those files' history) — nothing here needs a
@@ -352,9 +353,9 @@
 
 
 <!-- Config / Router / Shell -->
-  <script src="assets/js/api/config.js?v=18"></script>
+  <script src="assets/js/api/config.js?v=19"></script>
   <script src="assets/js/api/client.js?v=6"></script>
-  <script src="assets/js/core/config.js?v=9"></script>
+  <script src="assets/js/core/config.js?v=10"></script>
   <script src="assets/js/core/utils.js?v=2"></script>
   <!-- Access: role-based module visibility + report scoping (Layer 1/2 of
        the Roles matrix) — must load before router.js/sidebar.js and
@@ -419,7 +420,12 @@
        people into it. Admin-only. -->
   <script src="assets/js/modules/org-chart.js?v=2"></script>
 
-  <script src="assets/js/core/ui/shell.js?v=5"></script>
+  <!-- Operations module — same mk-nexus-core backend (family-phones.gs).
+       First tool: every engineer registers their company Etisalat
+       Family lines; Admin sees the full list + Excel export. -->
+  <script src="assets/js/modules/operations.js?v=1"></script>
+
+  <script src="assets/js/core/ui/shell.js?v=6"></script>
 
   <!-- App -->
   <script src="assets/js/app.js?v=6"></script>

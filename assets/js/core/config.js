@@ -19,7 +19,10 @@ MKNexus.Config = (function () {
     // Admin-only: it writes the tree everyone else's report scoping
     // reads from, same trust level as Geo Intelligence/user management.
     { id: 'orgchart',     label: 'Org Chart',        icon: 'fa-solid fa-sitemap',                     roles: ['Admin'] },
-    { id: 'operations',   label: 'Operations',        icon: 'fa-solid fa-gears',                       roles: ['Admin', 'Section Manger', 'Manager'] },
+    // Open to every role: its first tool (Family phones, modules/operations.js)
+    // is self-service for every engineer. Admin additionally gets the
+    // company-wide list + Excel export inside it.
+    { id: 'operations',   label: 'Operations',        icon: 'fa-solid fa-gears',                       roles: ['Admin', 'Section Manger', 'Manager', 'Engineer', 'Supervisor'] },
     // orgManagers: also open to anyone the Org Chart makes an administration
     // manager / sector head, even if their Users.Role is just "Engineer"
     // (see core/access.js). What they see is limited to their own team.

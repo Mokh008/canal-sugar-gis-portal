@@ -1,0 +1,41 @@
+/* =====================================================================
+   MK NEXUS — Operations Module (layout only)
+   Components are daisyUI ("d-" classes); the header, KPI strip, grid,
+   cards and loader are shared in ui-theme.css. This file holds just the
+   Family-phones form and list.
+   ===================================================================== */
+.ops-mine { display: flex; flex-direction: column; gap: 16px; width: min(760px, 100%); margin: 0 auto; }
+
+.ops-panel { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.ops-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ops-panel__head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+
+.ops-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ops-item { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--color-base-300); border-radius: var(--radius-field); }
+.ops-item__icon { color: var(--color-primary); opacity: 0.85; }
+.ops-item__phone { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; }
+.ops-item__date { margin-inline-start: auto; }
+
+.ops-count { width: 160px; }
+.ops-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.ops-inputs .d-alert { grid-column: 1 / -1; }
+.ops-phone .d-input { width: 100%; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; text-align: left; }
+.ops-phone__msg { min-height: 18px; font-size: 12px; }
+
+.ops-submit { align-self: flex-start; min-width: 140px; }
+.ops-result:empty { display: none; }
+
+.ops-stats { --mk-stats-cols: 2; --mk-stats-cols-md: 2; }
+.ops-cell-phone { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Dates/phones are LTR text inside an RTL table — keeps "2026-12-22 09:00" in order. */
+.ops-cell-ltr { direction: ltr; text-align: right; }
+.mk-card__grid dd[dir="ltr"] { text-align: right; }
+
+@media (max-width: 640px) {
+  .ops-panel { padding: 16px; }
+  .ops-count { width: 100%; }
+  .ops-inputs { grid-template-columns: 1fr; }
+  .ops-submit { align-self: stretch; }
+  .ops-item__date { display: none; }
+  .ops-item__del { margin-inline-start: auto; }
+}

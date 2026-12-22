@@ -121,7 +121,16 @@ function getRouteTable_() {
     [CONFIG.ACTIONS.DELETE_PRESENTATION]: { fn: handleDeletePresentation_, roles: [CONFIG.ROLES.ADMIN] },
     [CONFIG.ACTIONS.DELETE_ORG_SECTOR]: { fn: handleDeleteOrgSector_, roles: [CONFIG.ROLES.ADMIN] },
     [CONFIG.ACTIONS.DELETE_ORG_ADMINISTRATION]: { fn: handleDeleteOrgAdministration_, roles: [CONFIG.ROLES.ADMIN] },
-    [CONFIG.ACTIONS.DELETE_ORG_REGION]: { fn: handleDeleteOrgRegion_, roles: [CONFIG.ROLES.ADMIN] }
+    [CONFIG.ACTIONS.DELETE_ORG_REGION]: { fn: handleDeleteOrgRegion_, roles: [CONFIG.ROLES.ADMIN] },
+
+    // New — see family-phones.gs (Operations module). The three self-service
+    // actions are open to every account (SUPERVISOR = lowest rank) and only
+    // ever read/write the caller's own rows (context.user.id from the
+    // session). The full list is Admin-only.
+    [CONFIG.ACTIONS.GET_MY_FAMILY_PHONES]: { fn: handleGetMyFamilyPhones_, roles: [CONFIG.ROLES.SUPERVISOR] },
+    [CONFIG.ACTIONS.ADD_FAMILY_PHONES]: { fn: handleAddFamilyPhones_, roles: [CONFIG.ROLES.SUPERVISOR] },
+    [CONFIG.ACTIONS.DELETE_FAMILY_PHONE]: { fn: handleDeleteFamilyPhone_, roles: [CONFIG.ROLES.SUPERVISOR] },
+    [CONFIG.ACTIONS.GET_FAMILY_PHONES_REPORT]: { fn: handleGetFamilyPhonesReport_, roles: [CONFIG.ROLES.ADMIN] }
   };
 }
 

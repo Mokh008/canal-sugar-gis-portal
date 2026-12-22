@@ -2,12 +2,14 @@ window.MKNexus = window.MKNexus || {};
 
 /* Single source of truth for the deployed Apps Script API and its router. */
 MKNexus.ApiConfig = Object.freeze({
-  // Redeployed again after moving org placement off the Users sheet and
+  // Redeployed again (new deployment, hence the URL change) with
+  // family-phones.gs — the Operations module's Family-phones actions.
+  // Before that: redeployed after moving org placement off the Users sheet and
   // into Org_Assignments (assignOrgMember/unassignOrgMember/getMyScope —
   // see backend/mk-nexus-core/org-structure.gs, directory.gs and
   // modules/org-chart.js). See backend/mk-nexus-core/README.md for the
   // full change log.
-  baseUrl: 'https://script.google.com/macros/s/AKfycbxhaErY5I8Zk6u_00NUGe6uBhpYkRqtoa3ED7QR_X5vT1pAjKcdhUDNVT4TplD-UPshoA/exec',
+  baseUrl: 'https://script.google.com/macros/s/AKfycbxEZAgMfS7OA_Mz2coodVmaIpSlsrrJAqLjUODOSjjSKXiZaJDU-NVq2H4AZDpTgMTJGQ/exec',
   actions: Object.freeze([
     'login', 'validateSession', 'logout',
     'getGovernorates', 'getAdministrations', 'getDistricts', 'getZones', 'getPolygon',
@@ -26,6 +28,8 @@ MKNexus.ApiConfig = Object.freeze({
     'createPresentation', 'updatePresentation', 'deletePresentation', 'reorderPresentation',
     'createUser', 'updateUser', 'deleteUser', 'activateUser', 'deactivateUser', 'assignRole', 'changePassword',
     'updateSettings', 'uploadAvatar',
+    // Operations module — see backend/mk-nexus-core/family-phones.gs.
+    'getMyFamilyPhones', 'addFamilyPhones', 'deleteFamilyPhone', 'getFamilyPhonesReport',
   ]),
   postActions: Object.freeze([
     'login',
@@ -42,6 +46,7 @@ MKNexus.ApiConfig = Object.freeze({
     'createPresentation', 'updatePresentation', 'deletePresentation', 'reorderPresentation',
     'createUser', 'updateUser', 'deleteUser', 'activateUser', 'deactivateUser', 'assignRole', 'changePassword',
     'updateSettings', 'uploadAvatar',
+    'addFamilyPhones', 'deleteFamilyPhone',
   ]),
   // Was 15000 — raised after a reported login timeout ("Backend request
   // timed out.", the login screen's own error banner) on mobile data.

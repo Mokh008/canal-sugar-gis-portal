@@ -7,7 +7,7 @@ MKNexus.Shell = (function () {
 
 function registerModuleStubs() {
     MKNexus.Config.MODULES.forEach((mod) => {
-      if (mod.id === 'geo' || mod.id === 'rent' || mod.id === 'expenses' || mod.id === 'attendance' || mod.id === 'settings' || mod.id === 'orgchart') return; // real modules — registered separately below
+      if (mod.id === 'geo' || mod.id === 'rent' || mod.id === 'expenses' || mod.id === 'attendance' || mod.id === 'settings' || mod.id === 'orgchart' || mod.id === 'operations') return; // real modules — registered separately below
       MKNexus.Router.register(mod.id, {
         mount(container) {
           container.innerHTML = `
@@ -29,6 +29,7 @@ function registerModuleStubs() {
     MKNexus.Router.register('attendance', MKNexus.AttendanceModule);
     MKNexus.Router.register('settings', MKNexus.SettingsModule);
     MKNexus.Router.register('orgchart', MKNexus.OrgChartModule);
+    MKNexus.Router.register('operations', MKNexus.OperationsModule);
   }
 
   // Re-reveals the (already-initialized) shell with its entrance

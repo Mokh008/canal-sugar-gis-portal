@@ -39,7 +39,11 @@ const CONFIG = {
     // head / administration manager / region engineer). Auto-created on first
     // use (see org-structure.gs's ensureOrgAssignmentsSheet_), so the Users
     // sheet can stay purely descriptive (name, username, role, EngineerID...).
-    ORG_ASSIGNMENTS: 'Org_Assignments'
+    ORG_ASSIGNMENTS: 'Org_Assignments',
+
+    // NEW — Operations module: each engineer's company Etisalat "Family"
+    // lines. Auto-created on first use (see family-phones.gs).
+    FAMILY_PHONES: 'Family_Phones'
   },
 
   // The three placement levels an Org_Assignments row can point at. The
@@ -158,7 +162,13 @@ const CONFIG = {
     CREATE_PRESENTATION: 'createPresentation',
     UPDATE_PRESENTATION: 'updatePresentation',
     DELETE_PRESENTATION: 'deletePresentation',
-    REORDER_PRESENTATION: 'reorderPresentation'
+    REORDER_PRESENTATION: 'reorderPresentation',
+
+    // NEW — Operations module, see family-phones.gs.
+    GET_MY_FAMILY_PHONES: 'getMyFamilyPhones',
+    ADD_FAMILY_PHONES: 'addFamilyPhones',
+    DELETE_FAMILY_PHONE: 'deleteFamilyPhone',
+    GET_FAMILY_PHONES_REPORT: 'getFamilyPhonesReport'
   },
 
   ENTITY_TYPES: {
@@ -174,7 +184,8 @@ const CONFIG = {
     ORG_SECTOR: 'OrgSector',
     ORG_ADMINISTRATION: 'OrgAdministration',
     ORG_REGION: 'OrgRegion',
-    ORG_ASSIGNMENT: 'OrgAssignment'
+    ORG_ASSIGNMENT: 'OrgAssignment',
+    FAMILY_PHONE: 'FamilyPhone'
   },
 
   AUDIT_ACTIONS: {
