@@ -109,5 +109,20 @@ MKNexus.TeamDirectory = (function () {
     return (Array.isArray(rows) ? rows : []).filter((row) => allowed.has(trimmed(row?.engineerId)));
   }
 
-  return { ensureLoaded, getScope, reset, myEngineerIds, filterToMyScope };
+  // engineerId -> sector name (e.g. "Traditional", "Mechanical"), for the
+  // Rent/Expenses report sector filter. Admins get the whole Org Chart in
+  // their scope, so this covers everyone placed in a region; anyone not
+  // placed has no sector and only shows under "all".
+  function sectorByEngineerId() {
+    const map = new Map();
+    const { team, unassigned } = getScope();
+    [...team, ...unassigned].forEach((m) => {
+      const id = trimmed(m.engineerId);
+      const sector = trimmed(m.sectorName);
+      if (id && sector && !map.has(id)) map.set(id, sector);
+    });
+    return map;
+  }
+
+  return { ensureLoaded, getScope, reset, myEngineerIds, filterToMyScope, sectorByEngineerId };
 })();

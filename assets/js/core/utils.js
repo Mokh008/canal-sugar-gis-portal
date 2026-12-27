@@ -72,6 +72,28 @@ MKNexus.Utils = (function () {
     return String(a).localeCompare(String(b));
   }
 
+  /* Year / month split of an "MM-YYYY" month key — for the Rent/Expenses
+     report "year, then the months recorded in it" filters. Returns null
+     for anything not in that shape. */
+  const MONTH_NAMES_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+  function parseMonthKey(value) {
+    const match = /^(\d{1,2})-(\d{4})$/.exec(String(value || '').trim());
+    if (!match) return null;
+    const month = Number(match[1]);
+    return month >= 1 && month <= 12 ? { month, year: match[2] } : null;
+  }
+
+  function monthKeyYear(value) {
+    return parseMonthKey(value)?.year || '';
+  }
+
+  // "12-2026" -> "12 - ديسمبر"; anything else is shown as-is.
+  function monthKeyLabel(value) {
+    const parsed = parseMonthKey(value);
+    return parsed ? `${String(parsed.month).padStart(2, '0')} - ${MONTH_NAMES_AR[parsed.month - 1]}` : String(value || '');
+  }
+
   function prefersReducedMotion() {
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
@@ -135,7 +157,7 @@ MKNexus.Utils = (function () {
   }
 
   return {
-    escapeHtml, isSafeHttpsUrl, isAdmin, fmtNumber, compareMonthKeys, prefersReducedMotion,
+    escapeHtml, isSafeHttpsUrl, isAdmin, fmtNumber, compareMonthKeys, parseMonthKey, monthKeyYear, monthKeyLabel, prefersReducedMotion,
     animateIn, showLoader, hideLoader, createApiClient,
   };
 })();

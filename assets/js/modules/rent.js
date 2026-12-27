@@ -26,7 +26,7 @@ window.MKNexus = window.MKNexus || {};
 MKNexus.RentModule = (function () {
   let containerEl = null;
   let rootEl, engineerInput, engineerHintEl, printMonthSelect, payResultEl, payViewEl, reportViewEl, tabsEl,
-    reportMessageEl, reportGridBoxEl, reportCardsEl, monthFilterEl, statusFilterEl,
+    reportMessageEl, reportGridBoxEl, reportCardsEl, yearFilterEl, monthFilterEl, sectorFilterEl, statusFilterEl,
     exportBtn, loaderEl, loaderTextEl;
 
   let currentEngineerId = null;
@@ -136,7 +136,9 @@ MKNexus.RentModule = (function () {
         <section class="mk-view" id="rentReportView" hidden>
           <div class="mk-toolbar">
             <div class="mk-filters">
+              <select class="d-select" id="rentYearFilter" aria-label="السنة"><option value="">كل السنوات</option></select>
               <select class="d-select" id="rentMonthFilter" aria-label="الشهر"><option value="">اختر الشهر</option></select>
+              <select class="d-select" id="rentSectorFilter" aria-label="القطاع"><option value="">كل القطاعات</option></select>
               <select class="d-select" id="rentStatusFilter" aria-label="حالة الدفع">
                 <option value="">الكل</option>
                 <option value="paid">دفعوا</option>
@@ -445,17 +447,45 @@ MKNexus.RentModule = (function () {
   /* -------------------------------------------------------------------
      Report view (admin only)
   ------------------------------------------------------------------- */
-  function buildMonthFilter(data) {
-    const months = [...new Set(data.map((r) => r.month).filter(Boolean))].sort(MKNexus.Utils.compareMonthKeys).reverse();
-    monthFilterEl.innerHTML = '<option value="">اختر الشهر</option>' + months.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
-    if (months.length) { monthFilterEl.value = months[0]; applyReportFilter(); }
+  // Year first, then only the months that actually have records in that
+  // year. Opens on the latest year and its latest month, as before.
+  function buildYearFilter(data) {
+    const { monthKeyYear } = MKNexus.Utils;
+    const years = [...new Set(data.map((r) => monthKeyYear(r.month)).filter(Boolean))].sort().reverse();
+    yearFilterEl.innerHTML = '<option value="">كل السنوات</option>' + years.map((y) => `<option value="${y}">${y}</option>`).join('');
+    if (years.length) yearFilterEl.value = years[0];
+    buildMonthFilter({ pickLatest: true });
+  }
+
+  function buildMonthFilter({ pickLatest = false } = {}) {
+    const { monthKeyYear, monthKeyLabel, compareMonthKeys } = MKNexus.Utils;
+    const year = yearFilterEl.value;
+    const previous = monthFilterEl.value;
+    const months = [...new Set(reportAllData.map((r) => r.month).filter(Boolean))]
+      .filter((m) => !year || monthKeyYear(m) === year)
+      .sort(compareMonthKeys).reverse();
+    monthFilterEl.innerHTML = '<option value="">كل الشهور</option>' + months.map((m) => {
+      const label = year ? monthKeyLabel(m) : m;
+      return `<option value="${escapeHtml(m)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    if (months.includes(previous)) monthFilterEl.value = previous;
+    else if (pickLatest && months.length) monthFilterEl.value = months[0];
+  }
+
+  function buildSectorFilter(data) {
+    const sectors = [...new Set(data.map((r) => r.sectorName).filter(Boolean))].sort();
+    sectorFilterEl.innerHTML = '<option value="">كل القطاعات</option>' + sectors.map((x) => `<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');
   }
 
   function applyReportFilter() {
+    const year = yearFilterEl.value;
     const month = monthFilterEl.value;
+    const sector = sectorFilterEl.value;
     const status = statusFilterEl.value;
     reportFiltered = reportAllData.filter((r) => {
+      if (year && MKNexus.Utils.monthKeyYear(r.month) !== year) return false;
       if (month && r.month !== month) return false;
+      if (sector && r.sectorName !== sector) return false;
       if (status === 'paid' && r.status !== 'paid') return false;
       if (status === 'unpaid' && r.status !== 'unpaid') return false;
       return true;
@@ -508,6 +538,7 @@ MKNexus.RentModule = (function () {
       INDEX_COLUMN,
       { field: 'engineerId', headerName: 'رقم المهندس', minWidth: 120, cellClass: 'mk-cell-muted' },
       { field: 'engineerName', headerName: 'اسم المهندس', minWidth: 160 },
+      { field: 'sectorName', headerName: 'القطاع', minWidth: 120, valueFormatter: (p) => p.value || '—' },
       { field: 'assetName', headerName: 'اسم المكتب', minWidth: 160, cellClass: 'mk-cell-strong' },
       { field: 'location', headerName: 'الموقع' },
       rent,
@@ -569,12 +600,13 @@ MKNexus.RentModule = (function () {
     if (!data.length) { MKNexus.Toast.warning('لا توجد بيانات للتصدير'); return; }
     if (typeof XLSX === 'undefined') { MKNexus.Toast.warning('تعذر تحميل مكتبة التصدير'); return; }
 
-    const month = monthFilterEl.value || 'كل_الشهور';
+    const month = monthFilterEl.value || yearFilterEl.value || 'كل_الشهور';
     exportBtn.disabled = true;
     const rows = data.map((r, i) => ({
       '#': i + 1,
       'رقم المهندس': r.engineerId || '',
       'اسم المهندس': r.engineerName || '',
+      'القطاع': r.sectorName || '',
       'اسم المكتب': r.assetName || '',
       'الموقع': r.location || '',
       'نوع المكتب': r.assetType || '',
@@ -585,7 +617,7 @@ MKNexus.RentModule = (function () {
       'المالك': r.ownerName || '',
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
-    ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 18 }];
+    ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 18 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'الإيجارات');
     XLSX.writeFile(wb, `تقرير_الإيجارات_${month}.xlsx`);
@@ -601,7 +633,9 @@ MKNexus.RentModule = (function () {
     // core/data/team-directory.js's header comment for why this is a
     // client-side filter rather than a backend one — Rent has no
     // login/session concept of its own).
-    const directoryReady = MKNexus.Access.isAdmin() ? Promise.resolve() : MKNexus.TeamDirectory.ensureLoaded();
+    // Loaded for Admin too: it also tells each row's sector (Traditional /
+    // Mechanical) for the sector filter.
+    const directoryReady = MKNexus.TeamDirectory.ensureLoaded();
     Promise.all([MKNexus.RentApi.getRentReport(), directoryReady])
       .then(([data]) => {
         if (myMount !== mountId) return;
@@ -615,11 +649,13 @@ MKNexus.RentModule = (function () {
           showReportMessage('أضف action=getRentReport في الـ Apps Script أولاً');
           return;
         }
-        const scoped = MKNexus.TeamDirectory.filterToMyScope(data);
+        const sectors = MKNexus.TeamDirectory.sectorByEngineerId();
+        const scoped = MKNexus.TeamDirectory.filterToMyScope(data)
+          .map((r) => ({ ...r, sectorName: sectors.get(String(r.engineerId ?? '').trim()) || '' }));
         reportAllData = reportFiltered = scoped;
-        buildMonthFilter(scoped);
-        renderKPIs(reportFiltered);
-        renderByReportTab();
+        buildYearFilter(scoped);
+        buildSectorFilter(scoped);
+        applyReportFilter();
         animateIn(document.getElementById('rentStats'));
       })
       .catch((error) => {
@@ -633,7 +669,9 @@ MKNexus.RentModule = (function () {
     reportGrid = MKNexus.DataGrid.create(document.getElementById('rentReportGrid'), { columns: reportColumns('main'), popupParent: rootEl });
     rootEl.classList.toggle('mk-no-grid', !reportGrid);
     showReportMessage('اختر شهراً لعرض البيانات');
+    yearFilterEl.addEventListener('change', () => { buildMonthFilter({ pickLatest: true }); applyReportFilter(); });
     monthFilterEl.addEventListener('change', applyReportFilter);
+    sectorFilterEl.addEventListener('change', applyReportFilter);
     statusFilterEl.addEventListener('change', applyReportFilter);
     exportBtn.addEventListener('click', exportExcel);
     containerEl.querySelectorAll('[data-report-tab]').forEach((btn) => {
@@ -674,7 +712,9 @@ MKNexus.RentModule = (function () {
     reportMessageEl = document.getElementById('rentReportMessage');
     reportGridBoxEl = document.getElementById('rentReportGridBox');
     reportCardsEl = document.getElementById('rentReportCards');
+    yearFilterEl = document.getElementById('rentYearFilter');
     monthFilterEl = document.getElementById('rentMonthFilter');
+    sectorFilterEl = document.getElementById('rentSectorFilter');
     statusFilterEl = document.getElementById('rentStatusFilter');
     exportBtn = document.getElementById('rentExportBtn');
     loaderEl = document.getElementById('rentLoader');

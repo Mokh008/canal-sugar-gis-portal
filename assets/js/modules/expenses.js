@@ -24,7 +24,7 @@ MKNexus.ExpensesModule = (function () {
     transportBoxEl, dividerTransportEl, transportSectionEl, dividerElecEl,
     elecSectionEl, elecAmountInput, elecYearInput, elecDayInput,
     submitBtn, successBoxEl, formViewEl, reportViewEl, tabsEl,
-    reportMessageEl, reportGridBoxEl, reportCardsEl, monthFilterEl, typeFilterEl, exportBtn,
+    reportMessageEl, reportGridBoxEl, reportCardsEl, yearFilterEl, monthFilterEl, sectorFilterEl, typeFilterEl, exportBtn,
     loaderEl, loaderTextEl;
 
   let reportAllData = [];
@@ -131,7 +131,9 @@ MKNexus.ExpensesModule = (function () {
         <section class="mk-view" id="expensesReportView" hidden>
           <div class="mk-toolbar">
             <div class="mk-filters">
+              <select class="d-select" id="expYearFilter" aria-label="السنة"><option value="">كل السنوات</option></select>
               <select class="d-select" id="expMonthFilter" aria-label="الشهر"><option value="">كل الشهور</option></select>
+              <select class="d-select" id="expSectorFilter" aria-label="القطاع"><option value="">كل القطاعات</option></select>
               <select class="d-select" id="expTypeFilter" aria-label="نوع المصروف">
                 <option value="">كل الأنواع</option>
                 <option value="إعاشة">إعاشة</option>
@@ -332,16 +334,43 @@ MKNexus.ExpensesModule = (function () {
     return 'd-badge-neutral';
   }
 
-  function buildMonthFilter(data) {
-    const months = [...new Set(data.map((r) => r.month).filter(Boolean))].sort(MKNexus.Utils.compareMonthKeys).reverse();
-    monthFilterEl.innerHTML = '<option value="">كل الشهور</option>' + months.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+  // Year first, then only the months that actually have records in that
+  // year (all recorded months while "all years" is selected).
+  function buildYearFilter(data) {
+    const { monthKeyYear } = MKNexus.Utils;
+    const years = [...new Set(data.map((r) => monthKeyYear(r.month)).filter(Boolean))].sort().reverse();
+    yearFilterEl.innerHTML = '<option value="">كل السنوات</option>' + years.map((y) => `<option value="${y}">${y}</option>`).join('');
+    buildMonthFilter();
+  }
+
+  function buildMonthFilter() {
+    const { monthKeyYear, monthKeyLabel, compareMonthKeys } = MKNexus.Utils;
+    const year = yearFilterEl.value;
+    const previous = monthFilterEl.value;
+    const months = [...new Set(reportAllData.map((r) => r.month).filter(Boolean))]
+      .filter((m) => !year || monthKeyYear(m) === year)
+      .sort(compareMonthKeys).reverse();
+    monthFilterEl.innerHTML = '<option value="">كل الشهور</option>' + months.map((m) => {
+      const label = year ? monthKeyLabel(m) : m;
+      return `<option value="${escapeHtml(m)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    if (months.includes(previous)) monthFilterEl.value = previous;
+  }
+
+  function buildSectorFilter(data) {
+    const sectors = [...new Set(data.map((r) => r.sectorName).filter(Boolean))].sort();
+    sectorFilterEl.innerHTML = '<option value="">كل القطاعات</option>' + sectors.map((x) => `<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');
   }
 
   function applyFilter() {
+    const year = yearFilterEl.value;
     const month = monthFilterEl.value;
+    const sector = sectorFilterEl.value;
     const type = typeFilterEl.value;
     const filtered = reportAllData.filter((r) => {
+      if (year && MKNexus.Utils.monthKeyYear(r.month) !== year) return false;
       if (month && r.month !== month) return false;
+      if (sector && r.sectorName !== sector) return false;
       if (type && !(r.expenseType || '').includes(type)) return false;
       return true;
     });
@@ -374,6 +403,7 @@ MKNexus.ExpensesModule = (function () {
       { field: 'engineerId', headerName: 'رقم المهندس', minWidth: 135, cellClass: 'mk-cell-muted' },
       { field: 'engineerName', headerName: 'اسم المهندس', minWidth: 170, cellClass: 'mk-cell-strong' },
       { field: 'month', headerName: 'الشهر', minWidth: 100, comparator: MKNexus.Utils.compareMonthKeys },
+      { field: 'sectorName', headerName: 'القطاع', minWidth: 120, valueFormatter: (p) => p.value || '—' },
       { field: 'daysCount', headerName: 'أيام', minWidth: 85, filter: 'agNumberColumnFilter', comparator: compareNumbers },
       { field: 'expenseType', headerName: 'النوع', cellRenderer: (p) => typeBadge(p.value) },
       amount('livingAmount', 'إعاشة'),
@@ -423,13 +453,14 @@ MKNexus.ExpensesModule = (function () {
     if (!filtered.length) { MKNexus.Toast.warning('لا توجد بيانات للتصدير'); return; }
     if (typeof XLSX === 'undefined') { MKNexus.Toast.warning('تعذر تحميل مكتبة التصدير'); return; }
 
-    const month = monthFilterEl.value || 'كل_الشهور';
+    const month = monthFilterEl.value || yearFilterEl.value || 'كل_الشهور';
     exportBtn.disabled = true;
     const rows = filtered.map((r, i) => ({
       '#': i + 1,
       'رقم المهندس': r.engineerId || '',
       'اسم المهندس': r.engineerName || '',
       'الشهر': r.month || '',
+      'القطاع': r.sectorName || '',
       'عدد الأيام': r.daysCount || 0,
       'نوع المصروف': r.expenseType || '',
       'إعاشة (ج)': Number(r.livingAmount) || 0,
@@ -439,7 +470,7 @@ MKNexus.ExpensesModule = (function () {
       'تاريخ التسجيل': r.submittedAt || '',
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
-    ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 18 }];
+    ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 22 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 18 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'المصروفات');
     XLSX.writeFile(wb, `تقرير_المصروفات_${month}.xlsx`);
@@ -455,7 +486,9 @@ MKNexus.ExpensesModule = (function () {
     // core/data/team-directory.js's header comment for why this is a
     // client-side filter rather than a backend one — Expenses has no
     // login/session concept of its own).
-    const directoryReady = MKNexus.Access.isAdmin() ? Promise.resolve() : MKNexus.TeamDirectory.ensureLoaded();
+    // Loaded for Admin too: it also tells each row's sector (Traditional /
+    // Mechanical) for the sector filter.
+    const directoryReady = MKNexus.TeamDirectory.ensureLoaded();
     Promise.all([MKNexus.ExpensesApi.getExpensesReport(), directoryReady])
       .then(([data]) => {
         if (myMount !== mountId) return;
@@ -464,9 +497,12 @@ MKNexus.ExpensesModule = (function () {
           showReportMessage('أضف action=getExpensesReport في الـ Apps Script أولاً');
           return;
         }
-        const scoped = MKNexus.TeamDirectory.filterToMyScope(data);
+        const sectors = MKNexus.TeamDirectory.sectorByEngineerId();
+        const scoped = MKNexus.TeamDirectory.filterToMyScope(data)
+          .map((r) => ({ ...r, sectorName: sectors.get(String(r.engineerId ?? '').trim()) || '' }));
         reportAllData = scoped;
-        buildMonthFilter(scoped);
+        buildYearFilter(scoped);
+        buildSectorFilter(scoped);
         renderKPIs(scoped);
         renderRows(scoped);
         animateIn(document.getElementById('expStats'));
@@ -482,7 +518,9 @@ MKNexus.ExpensesModule = (function () {
     reportGrid = MKNexus.DataGrid.create(document.getElementById('expReportGrid'), { columns: reportColumns(), popupParent: rootEl });
     rootEl.classList.toggle('mk-no-grid', !reportGrid);
     showReportMessage('جاري التحميل...');
+    yearFilterEl.addEventListener('change', () => { buildMonthFilter(); applyFilter(); });
     monthFilterEl.addEventListener('change', applyFilter);
+    sectorFilterEl.addEventListener('change', applyFilter);
     typeFilterEl.addEventListener('change', applyFilter);
     exportBtn.addEventListener('click', exportExcel);
   }
@@ -529,7 +567,9 @@ MKNexus.ExpensesModule = (function () {
     reportMessageEl = document.getElementById('expReportMessage');
     reportGridBoxEl = document.getElementById('expReportGridBox');
     reportCardsEl = document.getElementById('expReportCards');
+    yearFilterEl = document.getElementById('expYearFilter');
     monthFilterEl = document.getElementById('expMonthFilter');
+    sectorFilterEl = document.getElementById('expSectorFilter');
     typeFilterEl = document.getElementById('expTypeFilter');
     exportBtn = document.getElementById('expExportBtn');
     loaderEl = document.getElementById('expensesLoader');
