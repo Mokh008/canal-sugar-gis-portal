@@ -334,6 +334,17 @@ MKNexus.ExpensesModule = (function () {
     return 'd-badge-neutral';
   }
 
+  // The Expenses sheet stores the month as a bare 1–12 number (no year —
+  // see backend/expenses/Code.gs getExpensesReport). The year is taken from
+  // the reference number, "EXP-<year submitted>-00012", so "11" becomes
+  // "11-2026". A row whose reference isn't in that shape keeps its month.
+  function withYear(month, refNo) {
+    const m = String(month ?? '').trim();
+    if (!/^\d{1,2}$/.test(m)) return m;
+    const year = /^EXP-(\d{4})-/.exec(String(refNo ?? '').trim())?.[1];
+    return year ? `${m.padStart(2, '0')}-${year}` : m;
+  }
+
   // Year first, then only the months that actually have records in that
   // year (all recorded months while "all years" is selected).
   function buildYearFilter(data) {
@@ -499,7 +510,11 @@ MKNexus.ExpensesModule = (function () {
         }
         const sectors = MKNexus.TeamDirectory.sectorByEngineerId();
         const scoped = MKNexus.TeamDirectory.filterToMyScope(data)
-          .map((r) => ({ ...r, sectorName: sectors.get(String(r.engineerId ?? '').trim()) || '' }));
+          .map((r) => ({
+            ...r,
+            month: withYear(r.month, r.submittedAt),
+            sectorName: sectors.get(String(r.engineerId ?? '').trim()) || '',
+          }));
         reportAllData = scoped;
         buildYearFilter(scoped);
         buildSectorFilter(scoped);

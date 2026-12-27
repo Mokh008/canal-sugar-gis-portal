@@ -145,12 +145,17 @@ function getLoginOrgInfo_(userId) {
  *   unassigned - Admin only: active Engineer/Supervisor accounts that hold
  *                no position anywhere yet (so a gap shows up instead of
  *                silently missing from every report)
+ *   managers   - administration managers / sector heads within the
+ *                caller's scope, with the sector they sit in. Lookup only
+ *                (the Rent/Expenses report sector filter): NOT part of
+ *                `team`, so it changes no one's visibility and doesn't
+ *                put managers on the Attendance dashboard.
  * Each member carries what the three consumers key on: `engineerId`
  * (Expenses/Rent report rows), `name`/`attendanceName` (Attendance
  * fingerprint rows), and the region/administration/sector they sit in.
  * Inactive accounts are never included.
  * @param {Object} context
- * @returns {{isAdmin: boolean, managesTeam: boolean, positions: Array<Object>, team: Array<Object>, unassigned: Array<Object>}}
+ * @returns {{isAdmin: boolean, managesTeam: boolean, positions: Array<Object>, team: Array<Object>, unassigned: Array<Object>, managers: Array<Object>}}
  */
 function handleGetMyScope_(context) {
   const idx = loadOrgIndex_();
@@ -171,9 +176,14 @@ function handleGetMyScope_(context) {
   const sectors = byId(idx.sectors), administrations = byId(idx.administrations), regions = byId(idx.regions);
   const users = byId(idx.users);
 
-  const toMember = (user, region) => {
-    const administration = region ? administrations[String(region.AdministrationID)] : null;
-    const sector = administration ? sectors[String(administration.SectorID)] : null;
+  // `placement` names the administration/sector directly for someone placed
+  // above region level (see `managers` below); otherwise both come from
+  // the region.
+  const toMember = (user, region, placement) => {
+    const administration = placement ? placement.administration || null
+      : (region ? administrations[String(region.AdministrationID)] : null);
+    const sector = placement ? placement.sector || null
+      : (administration ? sectors[String(administration.SectorID)] : null);
     return {
       userId: String(user.ID),
       engineerId: user.EngineerID ? String(user.EngineerID).trim() : '',
@@ -214,11 +224,27 @@ function handleGetMyScope_(context) {
     });
   }
 
+  const managers = [];
+  idx.assignments.forEach(a => {
+    const user = users[String(a.UserID)];
+    if (!user || !isActiveUserRow_(user)) return;
+    if (a.Level === CONFIG.ORG_LEVELS.ADMINISTRATION) {
+      const administration = administrations[String(a.NodeID)];
+      if (!administration || !inScopeAdministrations[String(administration.ID)]) return;
+      managers.push(toMember(user, null, { administration: administration, sector: sectors[String(administration.SectorID)] }));
+    } else if (a.Level === CONFIG.ORG_LEVELS.SECTOR) {
+      const sector = sectors[String(a.NodeID)];
+      if (!sector || !(isAdmin || mine.sectorIds.indexOf(String(sector.ID)) !== -1)) return;
+      managers.push(toMember(user, null, { sector: sector }));
+    }
+  });
+
   return {
     isAdmin: isAdmin,
     managesTeam: isAdmin || mine.sectorIds.length + mine.administrationIds.length > 0,
     positions: mine.positions,
     team: team,
-    unassigned: unassigned
+    unassigned: unassigned,
+    managers: managers
   };
 }

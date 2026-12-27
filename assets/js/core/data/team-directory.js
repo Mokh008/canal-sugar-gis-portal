@@ -40,7 +40,7 @@ MKNexus.TeamDirectory = (function () {
   }
 
   function emptyScope() {
-    return { isAdmin: false, managesTeam: false, positions: [], team: [], unassigned: [] };
+    return { isAdmin: false, managesTeam: false, positions: [], team: [], unassigned: [], managers: [] };
   }
 
   // Fetched once per signed-in person — the Org Chart is edited rarely, and
@@ -60,6 +60,7 @@ MKNexus.TeamDirectory = (function () {
           ...(data || {}),
           team: Array.isArray(data?.team) ? data.team : [],
           unassigned: Array.isArray(data?.unassigned) ? data.unassigned : [],
+          managers: Array.isArray(data?.managers) ? data.managers : [],
         };
       })
       .catch((error) => {
@@ -110,13 +111,14 @@ MKNexus.TeamDirectory = (function () {
   }
 
   // engineerId -> sector name (e.g. "Traditional", "Mechanical"), for the
-  // Rent/Expenses report sector filter. Admins get the whole Org Chart in
-  // their scope, so this covers everyone placed in a region; anyone not
-  // placed has no sector and only shows under "all".
+  // Rent/Expenses report sector filter: region engineers, plus the
+  // administration managers / sector heads in `managers` (a lookup only —
+  // not part of the team, so it widens no one's visibility). Anyone not
+  // placed anywhere has no sector and only shows under "all".
   function sectorByEngineerId() {
     const map = new Map();
-    const { team, unassigned } = getScope();
-    [...team, ...unassigned].forEach((m) => {
+    const { team, unassigned, managers } = getScope();
+    [...team, ...(managers || []), ...unassigned].forEach((m) => {
       const id = trimmed(m.engineerId);
       const sector = trimmed(m.sectorName);
       if (id && sector && !map.has(id)) map.set(id, sector);
