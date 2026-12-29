@@ -510,6 +510,22 @@ MKNexus.RentModule = (function () {
       : '<span class="d-badge d-badge-soft d-badge-error">لم يدفع</span>';
   }
 
+  // What happened to a contract after this month was paid. The row itself
+  // keeps the amount that was really paid (see backend getRentReport).
+  function contractNote(r) {
+    if (r.status !== 'paid') return null;
+    if (r.amountMissing) return { text: 'المبلغ غير مسجل في الشيت', badge: 'd-badge-error', row: 'rent-row-ended' };
+    if (r.contractState === 'cancelled') return { text: 'العقد اتلغى', badge: 'd-badge-error', row: 'rent-row-ended' };
+    if (r.contractState === 'expired') return { text: 'العقد انتهى', badge: 'd-badge-error', row: 'rent-row-ended' };
+    if (r.rentChanged) return { text: `الإيجار اتغير، حالياً ${fmtNumber(r.currentRent)}`, badge: 'd-badge-warning', row: 'rent-row-changed' };
+    return null;
+  }
+  const noteText = (r) => contractNote(r)?.text || '';
+  function noteBadge(r) {
+    const note = contractNote(r);
+    return note ? `<span class="d-badge d-badge-soft ${note.badge}">${escapeHtml(note.text)}</span>` : '';
+  }
+
   // paidAt arrives as "dd/MM/yyyy" text — reordered so it sorts by date.
   function dayKey(value) {
     return String(value || '').split('/').reverse().join('-');
@@ -545,6 +561,7 @@ MKNexus.RentModule = (function () {
       month,
       { field: 'status', headerName: 'الحالة', filterValueGetter: (p) => (p.data.status === 'paid' ? 'دفع' : 'لم يدفع'), cellRenderer: (p) => statusBadge(p.value) },
       { field: 'paidAt', headerName: 'تاريخ الدفع', minWidth: 125, cellClass: 'mk-cell-muted', comparator: (a, b) => dayKey(a).localeCompare(dayKey(b)) },
+      { colId: 'note', headerName: 'ملاحظات', minWidth: 220, valueGetter: (p) => noteText(p.data), cellRenderer: (p) => noteBadge(p.data) || '—' },
     ];
   }
 
@@ -580,7 +597,7 @@ MKNexus.RentModule = (function () {
     reportCardsEl.innerHTML = data.map((r) => {
       const isPaid = r.status === 'paid';
       return `
-      <article class="mk-panel mk-card">
+      <article class="mk-panel mk-card ${contractNote(r)?.row || ''}">
         <div class="mk-card__top"><div class="mk-card__name">${escapeHtml(r.assetName) || '—'}</div>${statusBadge(r.status)}</div>
         <dl class="mk-card__grid">
           <div><dt>المهندس</dt><dd>${escapeHtml(r.engineerName) || '—'}</dd></div>
@@ -590,6 +607,7 @@ MKNexus.RentModule = (function () {
           ${isPaid ? `<div><dt>تاريخ الدفع</dt><dd>${escapeHtml(r.paidAt) || '—'}</dd></div>` : ''}
           <div><dt>المالك</dt><dd>${escapeHtml(r.ownerName) || '—'}</dd></div>
         </dl>
+        ${contractNote(r) ? `<div class="rent-card-note">${noteBadge(r)}</div>` : ''}
       </article>`;
     }).join('');
   }
@@ -615,9 +633,10 @@ MKNexus.RentModule = (function () {
       'الحالة': r.status === 'paid' ? 'دفع ✅' : 'لم يدفع ❌',
       'تاريخ الدفع': r.paidAt || '',
       'المالك': r.ownerName || '',
+      'ملاحظات': noteText(r),
     }));
     const ws = XLSX.utils.json_to_sheet(rows);
-    ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 18 }];
+    ws['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 30 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'الإيجارات');
     XLSX.writeFile(wb, `تقرير_الإيجارات_${month}.xlsx`);
@@ -666,7 +685,9 @@ MKNexus.RentModule = (function () {
   }
 
   function bindReportView() {
-    reportGrid = MKNexus.DataGrid.create(document.getElementById('rentReportGrid'), { columns: reportColumns('main'), popupParent: rootEl });
+    reportGrid = MKNexus.DataGrid.create(document.getElementById('rentReportGrid'), {
+      columns: reportColumns('main'), popupParent: rootEl, rowClass: (r) => contractNote(r)?.row,
+    });
     rootEl.classList.toggle('mk-no-grid', !reportGrid);
     showReportMessage('اختر شهراً لعرض البيانات');
     yearFilterEl.addEventListener('change', () => { buildMonthFilter({ pickLatest: true }); applyReportFilter(); });

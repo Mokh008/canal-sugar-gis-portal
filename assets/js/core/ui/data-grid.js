@@ -43,7 +43,7 @@ MKNexus.DataGrid = (function () {
     valueGetter: (p) => p.node.rowIndex + 1,
   };
 
-  function create(el, { columns, pageSize = 20, rowHeight = 46, popupParent, onRender } = {}) {
+  function create(el, { columns, pageSize = 20, rowHeight = 46, popupParent, onRender, rowClass } = {}) {
     if (typeof agGrid === 'undefined' || !el) return null;
     el.classList.add('ag-theme-quartz', 'mk-grid');
 
@@ -78,6 +78,7 @@ MKNexus.DataGrid = (function () {
       onSortChanged: renumber,
       onFilterChanged: renumber,
       onModelUpdated: onRender,
+      getRowClass: rowClass ? (p) => rowClass(p.data) : undefined,
     });
 
     return {

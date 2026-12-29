@@ -6,6 +6,16 @@ Paste `Code.gs` into that project, replacing the existing file.
 
 ## Fixed now
 
+**Bug — paid months changed when a contract was cancelled or repriced.**
+`getRentReport` built every row, paid ones included, from the currently
+active contracts at their current rent. Paid rows now come from
+`Rent_Payments` with the amount saved at payment time, plus
+`contractState` / `currentRent` / `rentChanged` / `amountMissing` so the
+report can flag them. `confirmPayment` now only records the *active*
+contract's rent (it could pick an old contract of the same office).
+**Needs a redeploy of the existing deployment (Manage deployments → Edit
+→ New version) so the URL stays the same.**
+
 **Bug — admin Report tab showed no data and an empty month dropdown.**
 `rent-config.js` used to point the admin report (`getRentReport`) at a
 *second*, separate deployment (`reportUrl`) that never implemented that

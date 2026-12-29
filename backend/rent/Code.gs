@@ -164,14 +164,23 @@ function getPaidMonths(engineerId){
 }
 
 /***************************************
- * ✅ NEW: ADMIN REPORT
- * One row per (active contract × month) across a rolling window — 6
- * months back / 12 ahead of today, 19 months total — mirroring the exact
- * window modules/rent.js's MONTHS_LIST generates client-side for the
- * "pay" month picker, so the report's month dropdown and the pay flow's
- * month picker never drift apart. Each row is marked paid/unpaid by
- * cross-referencing Rent_Payments (same reqId/Asset_Name/month matching
- * confirmPayment's own duplicate-payment check above).
+ * ADMIN REPORT
+ *
+ * Paid rows come from Rent_Payments, one per recorded payment, with the
+ * amount and owner saved at payment time. Cancelling a contract, changing
+ * its rent or deleting its row therefore never alters a paid month, and
+ * paid months stay in the report however old they get.
+ *
+ * Unpaid rows come from the *active* contracts at their current rent, for
+ * every month of a rolling window (6 back / 12 ahead of today, the same
+ * window as modules/rent.js's MONTHS_LIST) that has no payment.
+ *
+ * Paid rows also carry what happened to the contract since:
+ *   contractState  "active" | "expired" | "cancelled"
+ *   currentRent    the active contract's rent now ("" when not active)
+ *   rentChanged    true when that differs from the amount paid
+ *   amountMissing  true when the sheet has no readable amount; the row is
+ *                  flagged rather than filled in with today's rent
  ***************************************/
 function getRentReport() {
   const ss = SpreadsheetApp.getActive();
@@ -180,43 +189,71 @@ function getRentReport() {
   if (!master || !payments) return [];
 
   const mData = master.getDataRange().getValues();
-  const headers = mData[0];
   const idx = {};
-  headers.forEach((h, i) => { idx[h] = i; });
+  mData[0].forEach((h, i) => { idx[h] = i; });
 
-  const contracts = [];
+  const activeContracts = [];
+  const contractByKey = {};  // active one first, otherwise the last listed
+  const nameByEngineer = {};
   for (let i = 1; i < mData.length; i++) {
     const r = mData[i];
-    if (String(r[idx.Status]).trim() !== "Active") continue;
-    contracts.push({
+    const c = {
       engineerId: String(r[idx.Engineer_ID]).trim(),
-      // No Engineer_Name column in Master_Rent_Contracts (only
-      // Engineer_ID is used elsewhere in this file) — the frontend
-      // already renders '—' for a blank engineerName.
       engineerName: idx.Engineer_Name != null ? r[idx.Engineer_Name] : "",
       assetName: r[idx.Asset_Name],
       location: r[idx.Location],
       assetType: r[idx.Asset_Type],
       monthlyRent: r[idx.Monthly_Rent],
       ownerName: r[idx.Owner_Name],
+      state: rentContractState_(r[idx.Status], r[idx.Contract_End]),
+    };
+    const key = rentKey_(c.engineerId, c.assetName);
+    const known = contractByKey[key];
+    if (!known || known.state !== "active") contractByKey[key] = c;
+    if (c.engineerName) nameByEngineer[c.engineerId] = c.engineerName;
+    if (c.state === "active") activeContracts.push(c);
+  }
+
+  const out = [];
+  const paidKeys = {};
+  const pData = payments.getDataRange().getValues();
+  const payNameCol = pData[0].indexOf("Engineer_Name");
+  for (let i = 1; i < pData.length; i++) {
+    const row = pData[i];
+    const engineerId = String(row[1]).trim();
+    const assetName = String(row[5]).trim();
+    const month = normalizeMonth(row[6]);
+    if (!engineerId || !assetName || !month) continue;
+
+    const key = rentKey_(engineerId, assetName);
+    paidKeys[key + "|" + month] = true;
+
+    const c = contractByKey[key];
+    const state = c ? c.state : "cancelled"; // row deleted from the master sheet
+    const amount = rentAmount_(row[3]);
+    const currentAmount = state === "active" ? rentAmount_(c.monthlyRent) : null;
+    out.push({
+      engineerId: engineerId,
+      engineerName: (c && c.engineerName) || (payNameCol >= 0 && row[payNameCol]) || nameByEngineer[engineerId] || "",
+      assetName: assetName,
+      location: c ? c.location : "",
+      assetType: c ? c.assetType : "",
+      monthlyRent: amount === null ? "" : amount,
+      ownerName: row[2] || (c ? c.ownerName : ""),
+      month: month,
+      status: "paid",
+      paidAt: rentPaidAt_(row[7]),
+      contractState: state,
+      currentRent: currentAmount === null ? "" : currentAmount,
+      rentChanged: amount !== null && currentAmount !== null && amount !== currentAmount,
+      amountMissing: amount === null,
     });
   }
 
-  const paidAtByKey = {};
-  const pData = payments.getDataRange().getValues();
-  for (let i = 1; i < pData.length; i++) {
-    const row = pData[i];
-    const key = [String(row[1]).trim(), String(row[5]).trim(), normalizeMonth(row[6])].join("|");
-    paidAtByKey[key] = formatDate(row[7]);
-  }
-
   const months = rentReportMonthWindow_(6, 12);
-
-  const out = [];
-  contracts.forEach((c) => {
+  activeContracts.forEach((c) => {
     months.forEach((month) => {
-      const key = [c.engineerId, String(c.assetName).trim(), month].join("|");
-      const paidAt = paidAtByKey[key];
+      if (paidKeys[rentKey_(c.engineerId, c.assetName) + "|" + month]) return;
       out.push({
         engineerId: c.engineerId,
         engineerName: c.engineerName,
@@ -226,12 +263,48 @@ function getRentReport() {
         monthlyRent: c.monthlyRent,
         ownerName: c.ownerName,
         month: month,
-        status: paidAt ? "paid" : "unpaid",
-        paidAt: paidAt || "",
+        status: "unpaid",
+        paidAt: "",
+        contractState: "active",
+        currentRent: c.monthlyRent,
+        rentChanged: false,
+        amountMissing: false,
       });
     });
   });
   return out;
+}
+
+function rentKey_(engineerId, assetName) {
+  return String(engineerId).trim() + "|" + String(assetName).trim();
+}
+
+// Anything but "Active" is out of force. Expired vs cancelled follows the
+// Status text when it says which, otherwise the contract's end date.
+function rentContractState_(status, contractEnd) {
+  const text = String(status || "").trim();
+  if (text === "Active") return "active";
+  if (/expire|منته/i.test(text)) return "expired";
+  if (/cancel|terminat|لغ/i.test(text)) return "cancelled";
+  const end = parseAnyDate(contractEnd);
+  return end && end < new Date() ? "expired" : "cancelled";
+}
+
+// 1500, "1,500", "1500 جنيه" and "١٥٠٠" -> 1500; no number in it -> null.
+function rentAmount_(val) {
+  if (typeof val === "number") return isNaN(val) ? null : val;
+  const text = String(val == null ? "" : val)
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[,٬\s]/g, "")
+    .replace(/٫/g, ".");
+  const match = text.match(/\d+(\.\d+)?/);
+  return match ? Number(match[0]) : null;
+}
+
+// A hand-typed or empty date must not break the whole report.
+function rentPaidAt_(val) {
+  if (!val) return "";
+  return val instanceof Date && !isNaN(val) ? formatDate(val) : String(val).trim();
 }
 
 function rentReportMonthWindow_(monthsBack, monthsAhead) {
@@ -279,12 +352,15 @@ function confirmPayment(data) {
   const idx = {};
   headers.forEach((h, i) => idx[h] = i);
 
+  // Active only: a renewed office can still have its old contract listed
+  // above the new one, and the amount saved here is the permanent record.
   const row = mData.find(r =>
     String(r[idx.Engineer_ID]).trim() === reqId &&
-    String(r[idx.Asset_Name]).trim() === reqAsset
+    String(r[idx.Asset_Name]).trim() === reqAsset &&
+    String(r[idx.Status]).trim() === "Active"
   );
 
-  if (!row) return { error: "العقد غير موجود" };
+  if (!row) return { error: "لا يوجد عقد ساري لهذا المكتب" };
 
   paySheet.appendRow([
     "R-" + Date.now(),
