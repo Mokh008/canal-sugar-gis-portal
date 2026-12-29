@@ -517,7 +517,12 @@ MKNexus.RentModule = (function () {
     if (r.amountMissing) return { text: 'المبلغ غير مسجل في الشيت', badge: 'd-badge-error', row: 'rent-row-ended' };
     if (r.contractState === 'cancelled') return { text: 'العقد اتلغى', badge: 'd-badge-error', row: 'rent-row-ended' };
     if (r.contractState === 'expired') return { text: 'العقد انتهى', badge: 'd-badge-error', row: 'rent-row-ended' };
-    if (r.rentChanged) return { text: `الإيجار اتغير، حالياً ${fmtNumber(r.currentRent)}`, badge: 'd-badge-warning', row: 'rent-row-changed' };
+    const rentText = r.rentChanged ? `الإيجار اتغير، حالياً ${fmtNumber(r.currentRent)}` : '';
+    if (r.transferred) {
+      const moved = `المكتب اتنقل لـ ${r.currentEngineerName || r.currentEngineerId}`;
+      return { text: [moved, rentText].filter(Boolean).join(' - '), badge: 'd-badge-info', row: 'rent-row-moved' };
+    }
+    if (rentText) return { text: rentText, badge: 'd-badge-warning', row: 'rent-row-changed' };
     return null;
   }
   const noteText = (r) => contractNote(r)?.text || '';
@@ -561,7 +566,7 @@ MKNexus.RentModule = (function () {
       month,
       { field: 'status', headerName: 'الحالة', filterValueGetter: (p) => (p.data.status === 'paid' ? 'دفع' : 'لم يدفع'), cellRenderer: (p) => statusBadge(p.value) },
       { field: 'paidAt', headerName: 'تاريخ الدفع', minWidth: 125, cellClass: 'mk-cell-muted', comparator: (a, b) => dayKey(a).localeCompare(dayKey(b)) },
-      { colId: 'note', headerName: 'ملاحظات', minWidth: 220, valueGetter: (p) => noteText(p.data), cellRenderer: (p) => noteBadge(p.data) || '—' },
+      { colId: 'note', headerName: 'ملاحظات', minWidth: 300, valueGetter: (p) => noteText(p.data), cellRenderer: (p) => noteBadge(p.data) || '—' },
     ];
   }
 
@@ -669,8 +674,14 @@ MKNexus.RentModule = (function () {
           return;
         }
         const sectors = MKNexus.TeamDirectory.sectorByEngineerId();
-        const scoped = MKNexus.TeamDirectory.filterToMyScope(data)
-          .map((r) => ({ ...r, sectorName: sectors.get(String(r.engineerId ?? '').trim()) || '' }));
+        // An office belongs to the team of whoever holds it now as well as
+        // of whoever paid: an engineer who left is on nobody's team, and
+        // their payments would otherwise vanish from the manager's report.
+        const idsOf = (r) => [r.engineerId, r.currentEngineerId].map((id) => String(id ?? '').trim()).filter(Boolean);
+        const myTeam = MKNexus.Access.isAdmin() ? null : MKNexus.TeamDirectory.myEngineerIds();
+        const scoped = data
+          .filter((r) => !myTeam || idsOf(r).some((id) => myTeam.has(id)))
+          .map((r) => ({ ...r, sectorName: idsOf(r).map((id) => sectors.get(id)).find(Boolean) || '' }));
         reportAllData = reportFiltered = scoped;
         buildYearFilter(scoped);
         buildSectorFilter(scoped);

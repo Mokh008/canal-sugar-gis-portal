@@ -16,9 +16,10 @@
 .rent-card-pay { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--color-base-300); }
 .rent-card-pay :is(.rent-month, .rent-pay) { height: 40px; }
 
-/* Report: a paid month whose contract has since ended or changed price */
+/* Report: a paid month whose contract has since ended, changed price or moved to another engineer */
 .rent-module .rent-row-ended { background-color: color-mix(in srgb, var(--color-error) 10%, var(--color-base-100)); }
 .rent-module .rent-row-changed { background-color: color-mix(in srgb, var(--color-warning) 12%, var(--color-base-100)); }
+.rent-module .rent-row-moved { background-color: color-mix(in srgb, var(--color-info) 12%, var(--color-base-100)); }
 .rent-card-note { margin-top: 12px; }
 
 @media (max-width: 640px) {

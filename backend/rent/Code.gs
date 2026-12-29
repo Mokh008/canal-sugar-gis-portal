@@ -178,7 +178,15 @@ function getPaidMonths(engineerId){
  * earlier. The start date alone won't do: renewals overwrite it in the same
  * row, which would hide genuine arrears from before the renewal.
  *
+ * An office handed to another engineer keeps its history: a payment whose
+ * engineer no longer holds the office is matched, by office name, to the
+ * one active contract that has it now. So it isn't reported as cancelled,
+ * and the new engineer isn't shown as owing months the old one paid.
+ * (Two engineers holding the same name at once = two offices, no match.)
+ *
  * Paid rows also carry what happened to the contract since:
+ *   currentEngineerId / currentEngineerName  who holds the office now
+ *   transferred    true when that isn't the engineer who paid
  *   contractState  "active" | "expired" | "cancelled"
  *   currentRent    the active contract's rent now ("" when not active)
  *   rentChanged    true when that differs from the amount paid
@@ -197,12 +205,13 @@ function getRentReport() {
 
   const activeContracts = [];
   const contractByKey = {};  // active one first, otherwise the last listed
+  const holdersByAsset = {}; // asset name -> { engineerId: active contract }
   const nameByEngineer = {};
   for (let i = 1; i < mData.length; i++) {
     const r = mData[i];
     const c = {
       engineerId: String(r[idx.Engineer_ID]).trim(),
-      engineerName: idx.Engineer_Name != null ? r[idx.Engineer_Name] : "",
+      engineerName: idx.Engineer_Name != null ? rentName_(r[idx.Engineer_Name]) : "",
       assetName: r[idx.Asset_Name],
       location: r[idx.Location],
       assetType: r[idx.Asset_Type],
@@ -211,11 +220,17 @@ function getRentReport() {
       startMonth: rentStartMonth_(r[idx.Contract_Start]),
       state: rentContractState_(r[idx.Status], r[idx.Contract_End]),
     };
+    // Blank template rows can carry an ID and "Active" but no office.
+    if (!c.engineerId || !String(c.assetName).trim()) continue;
     const key = rentKey_(c.engineerId, c.assetName);
     const known = contractByKey[key];
     if (!known || known.state !== "active") contractByKey[key] = c;
     if (c.engineerName) nameByEngineer[c.engineerId] = c.engineerName;
-    if (c.state === "active") activeContracts.push(c);
+    if (c.state === "active") {
+      activeContracts.push(c);
+      const asset = String(c.assetName).trim();
+      (holdersByAsset[asset] = holdersByAsset[asset] || {})[c.engineerId] = c;
+    }
   }
 
   const out = [];
@@ -230,18 +245,23 @@ function getRentReport() {
     const month = normalizeMonth(row[6]);
     if (!engineerId || !assetName || !month) continue;
 
-    const key = rentKey_(engineerId, assetName);
+    const own = contractByKey[rentKey_(engineerId, assetName)];
+    const holders = holdersByAsset[assetName] || {};
+    const holderIds = Object.keys(holders);
+    const transferred = !(own && own.state === "active") && holderIds.length === 1;
+    const c = transferred ? holders[holderIds[0]] : own;
+
+    const key = rentKey_(c ? c.engineerId : engineerId, assetName);
     paidKeys[key + "|" + month] = true;
     const paidOrder = rentMonthOrder_(month);
     if (paidOrder && !(firstPaidMonth[key] <= paidOrder)) firstPaidMonth[key] = paidOrder;
 
-    const c = contractByKey[key];
     const state = c ? c.state : "cancelled"; // row deleted from the master sheet
     const amount = rentAmount_(row[3]);
     const currentAmount = state === "active" ? rentAmount_(c.monthlyRent) : null;
     out.push({
       engineerId: engineerId,
-      engineerName: (c && c.engineerName) || (payNameCol >= 0 && row[payNameCol]) || nameByEngineer[engineerId] || "",
+      engineerName: (own && own.engineerName) || (payNameCol >= 0 && rentName_(row[payNameCol])) || nameByEngineer[engineerId] || "",
       assetName: assetName,
       location: c ? c.location : "",
       assetType: c ? c.assetType : "",
@@ -251,6 +271,9 @@ function getRentReport() {
       status: "paid",
       paidAt: rentPaidAt_(row[7]),
       contractState: state,
+      transferred: transferred,
+      currentEngineerId: c ? c.engineerId : engineerId,
+      currentEngineerName: c ? c.engineerName || nameByEngineer[c.engineerId] || "" : "",
       currentRent: currentAmount === null ? "" : currentAmount,
       rentChanged: amount !== null && currentAmount !== null && amount !== currentAmount,
       amountMissing: amount === null,
@@ -276,6 +299,9 @@ function getRentReport() {
         status: "unpaid",
         paidAt: "",
         contractState: "active",
+        transferred: false,
+        currentEngineerId: c.engineerId,
+        currentEngineerName: c.engineerName,
         currentRent: c.monthlyRent,
         rentChanged: false,
         amountMissing: false,
@@ -283,6 +309,13 @@ function getRentReport() {
     });
   });
   return out;
+}
+
+// The name columns are lookups: they turn into "#N/A" once an engineer is
+// taken off the list they read from.
+function rentName_(val) {
+  const name = String(val == null ? "" : val).trim();
+  return name.charAt(0) === "#" ? "" : name;
 }
 
 function rentKey_(engineerId, assetName) {
