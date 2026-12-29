@@ -173,7 +173,10 @@ function getPaidMonths(engineerId){
  *
  * Unpaid rows come from the *active* contracts at their current rent, for
  * every month of a rolling window (6 back / 12 ahead of today, the same
- * window as modules/rent.js's MONTHS_LIST) that has no payment.
+ * window as modules/rent.js's MONTHS_LIST) that has no payment, starting
+ * from the contract's start or the office's first paid month, whichever is
+ * earlier. The start date alone won't do: renewals overwrite it in the same
+ * row, which would hide genuine arrears from before the renewal.
  *
  * Paid rows also carry what happened to the contract since:
  *   contractState  "active" | "expired" | "cancelled"
@@ -205,6 +208,7 @@ function getRentReport() {
       assetType: r[idx.Asset_Type],
       monthlyRent: r[idx.Monthly_Rent],
       ownerName: r[idx.Owner_Name],
+      startMonth: rentStartMonth_(r[idx.Contract_Start]),
       state: rentContractState_(r[idx.Status], r[idx.Contract_End]),
     };
     const key = rentKey_(c.engineerId, c.assetName);
@@ -216,6 +220,7 @@ function getRentReport() {
 
   const out = [];
   const paidKeys = {};
+  const firstPaidMonth = {};
   const pData = payments.getDataRange().getValues();
   const payNameCol = pData[0].indexOf("Engineer_Name");
   for (let i = 1; i < pData.length; i++) {
@@ -227,6 +232,8 @@ function getRentReport() {
 
     const key = rentKey_(engineerId, assetName);
     paidKeys[key + "|" + month] = true;
+    const paidOrder = rentMonthOrder_(month);
+    if (paidOrder && !(firstPaidMonth[key] <= paidOrder)) firstPaidMonth[key] = paidOrder;
 
     const c = contractByKey[key];
     const state = c ? c.state : "cancelled"; // row deleted from the master sheet
@@ -252,8 +259,11 @@ function getRentReport() {
 
   const months = rentReportMonthWindow_(6, 12);
   activeContracts.forEach((c) => {
+    const key = rentKey_(c.engineerId, c.assetName);
+    // No readable start date -> 0 -> every month counts, nothing is hidden.
+    const dueFrom = Math.min(c.startMonth, firstPaidMonth[key] || Infinity);
     months.forEach((month) => {
-      if (paidKeys[rentKey_(c.engineerId, c.assetName) + "|" + month]) return;
+      if (paidKeys[key + "|" + month] || rentMonthOrder_(month) < dueFrom) return;
       out.push({
         engineerId: c.engineerId,
         engineerName: c.engineerName,
@@ -277,6 +287,20 @@ function getRentReport() {
 
 function rentKey_(engineerId, assetName) {
   return String(engineerId).trim() + "|" + String(assetName).trim();
+}
+
+// "MM-YYYY" -> YYYYMM, so months compare as numbers; 0 when unreadable.
+function rentMonthOrder_(month) {
+  const m = /^(\d{2})-(\d{4})$/.exec(month);
+  return m ? Number(m[2] + m[1]) : 0;
+}
+
+// Typed dates are read day first (12/01/2026 is 12 January).
+function rentStartMonth_(val) {
+  const typed = /^\s*\d{1,2}[\/-](\d{1,2})[\/-](\d{4})\s*$/.exec(String(val));
+  if (typed) return Number(typed[2]) * 100 + Number(typed[1]);
+  const d = parseAnyDate(val);
+  return d ? d.getFullYear() * 100 + d.getMonth() + 1 : 0;
 }
 
 // Anything but "Active" is out of force. Expired vs cancelled follows the

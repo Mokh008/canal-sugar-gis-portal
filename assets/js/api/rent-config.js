@@ -14,8 +14,8 @@ MKNexus.RentConfig = Object.freeze({
   // the engineer-facing actions and the admin report. If you ever move
   // the report back to its own deployment, give reportUrl its own URL
   // again instead.
-  paymentUrl: 'https://script.google.com/macros/s/AKfycbwnmVgGCnUNsovo8hd_WbV0WMxlvtvAyAn5E1u6fK_DLcNyv24f-aJABpd0Nb0Gn5DhIg/exec',
-  reportUrl: 'https://script.google.com/macros/s/AKfycbwnmVgGCnUNsovo8hd_WbV0WMxlvtvAyAn5E1u6fK_DLcNyv24f-aJABpd0Nb0Gn5DhIg/exec',
+  paymentUrl: 'https://script.google.com/macros/s/AKfycbxfP1A4-hMRbCtpuQEX4Nwt9-QUsCcsak3gNBePD3-JZ_5dTLd4MMe5chdnbKc6N9YjUg/exec',
+  reportUrl: 'https://script.google.com/macros/s/AKfycbxfP1A4-hMRbCtpuQEX4Nwt9-QUsCcsak3gNBePD3-JZ_5dTLd4MMe5chdnbKc6N9YjUg/exec',
   // The report endpoint's only access control today — a static key baked
   // into the original frontend's source. Pre-existing on the backend side;
   // carried over unchanged, not something introduced or hardened here.
