@@ -27,10 +27,9 @@ window.MKNexus = window.MKNexus || {};
        module (stored in the backend's Org_Assignments sheet), never on
        the Users sheet — this screen only DISPLAYS a person's position
        (read from getOrgStructure) so it is visible at a glance.
-     - The initial-password field is the biggest unknown — sent as
-       `PasswordHash`, matching the sheet's own column name and how the
-       rest of this system already treats that column pre-migration
-       (see auth.gs's header comment).
+     - Passwords: createUser takes `password` (users.gs hashes it); on an
+       edit it is a separate changePassword call. It used to be sent as
+       `PasswordHash`, which createUser rejects and updateUser drops.
      - Role changes are sent BOTH inside updateUser's payload AND via a
        separate assignRole call, since it's unclear from what's visible
        here whether updateUser's own handler even touches Role at all
@@ -496,6 +495,7 @@ MKNexus.SettingsModule = (function () {
     const isEdit = Boolean(fldId.value);
     const payload = {
       Name: fldName.value.trim(),
+      FullName: fldName.value.trim(), // the sheet's own column; Name is what the backend validates
       Username: fldUsername.value.trim(),
       Email: fldEmail.value.trim(),
       Role: fldRole.value,
@@ -512,11 +512,18 @@ MKNexus.SettingsModule = (function () {
       MKNexus.Toast.warning('من فضلك املأ الاسم واسم المستخدم والبريد الإلكتروني');
       return;
     }
-    if (!isEdit && !fldPassword.value.trim()) {
+    const password = fldPassword.value.trim();
+    if (!isEdit && !password) {
       MKNexus.Toast.warning('كلمة المرور المبدئية مطلوبة عند إضافة مستخدم جديد');
       return;
     }
-    if (fldPassword.value.trim()) payload.PasswordHash = fldPassword.value.trim();
+    if (password && password.length < 8) {
+      MKNexus.Toast.warning('كلمة المرور لازم تكون 8 حروف أو أرقام على الأقل');
+      return;
+    }
+    // createUser hashes `password` itself; updateUser ignores passwords, so an
+    // edit goes through changePassword (an Admin needs no current password).
+    if (!isEdit) payload.password = password;
 
     showLoader(isEdit ? 'جاري حفظ التعديلات...' : 'جاري إضافة المستخدم...');
 
@@ -527,6 +534,7 @@ MKNexus.SettingsModule = (function () {
         .then(() => (payload.Role !== editingOriginalRole
           ? MKNexus.ApiClient.assignRole({ id: fldId.value, role: payload.Role }).catch(() => {})
           : null))
+        .then(() => (password ? MKNexus.ApiClient.changePassword({ id: fldId.value, newPassword: password }) : null))
       : MKNexus.ApiClient.createUser(payload);
 
     request
