@@ -153,6 +153,24 @@ function validateKpiEntry_(entry) {
 }
 
 /**
+ * Every region ID a figure may be saved for: the three region sheets, plus
+ * any region that already has a KPI row (its figures are on screen, so they
+ * must be editable). The ID column is "ID" or, in some sheets, "DistrictID"
+ * and the like — the same names the frontend accepts.
+ */
+function knownRegionIds_() {
+  const known = {};
+  const add = value => { const id = String(value === undefined || value === null ? '' : value).trim(); if (id) known[id] = true; };
+  [[CONFIG.SHEETS.GOVERNORATES, 'GovernorateID'], [CONFIG.SHEETS.ADMINISTRATIONS, 'AdministrationID'], [CONFIG.SHEETS.DISTRICTS, 'DistrictID']].forEach(pair => {
+    readSheetAsObjects_(pair[0]).forEach(row => add([row.ID, row.id, row[pair[1]], row.BoundaryID, row.EntityID].filter(Boolean)[0]));
+  });
+  const kpi = readKpiSheet_();
+  const at = kpi.headers.indexOf('BoundaryID');
+  if (at !== -1) kpi.values.slice(1).forEach(row => add(row[at]));
+  return known;
+}
+
+/**
  * Saves the "Enter data" screen.
  * @param {Object} context - body.entries: [{ BoundaryID, BoundaryType, <fields> }]
  * @returns {Object} { saved, kpis } — the stored rows
@@ -163,16 +181,10 @@ function handleSaveKPIs_(context) {
   if (entries.length > CONFIG.SYSTEM.MAX_BATCH_SIZE) throw new AppError_('TOO_MANY_ROWS', `At most ${CONFIG.SYSTEM.MAX_BATCH_SIZE} regions per save.`);
 
   // Every row is checked before the first one is written.
-  const ids = {};
-  [CONFIG.ENTITY_TYPES.GOVERNORATE, CONFIG.ENTITY_TYPES.ADMINISTRATION, CONFIG.ENTITY_TYPES.DISTRICT].forEach((type, i) => {
-    const sheetName = [CONFIG.SHEETS.GOVERNORATES, CONFIG.SHEETS.ADMINISTRATIONS, CONFIG.SHEETS.DISTRICTS][i];
-    ids[type] = {};
-    readSheetAsObjects_(sheetName).forEach(row => { ids[type][String(row.ID)] = true; });
-  });
-  entries.forEach(entry => {
-    validateKpiEntry_(entry);
-    if (!ids[entry.BoundaryType][String(entry.BoundaryID)]) throw new AppError_('NOT_FOUND', `Region "${entry.BoundaryID}" was not found.`);
-  });
+  entries.forEach(validateKpiEntry_);
+  const known = knownRegionIds_();
+  const unknown = entries.map(entry => String(entry.BoundaryID).trim()).filter(id => !known[id]);
+  if (unknown.length) throw new AppError_('NOT_FOUND', `These regions are not in the Districts/Administrations/Governorates sheets or the KPI sheet: ${unknown.join(', ')}.`);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -189,7 +201,7 @@ function handleSaveKPIs_(context) {
     const user = String(context.user.username || '');
 
     const saved = entries.map(entry => {
-      const id = String(entry.BoundaryID);
+      const id = String(entry.BoundaryID).trim();
       let at = -1;
       for (let i = 1; i < kpi.values.length; i++) if (String(kpi.values[i][idAt]).trim() === id) { at = i; break; }
       const isNew = at === -1;

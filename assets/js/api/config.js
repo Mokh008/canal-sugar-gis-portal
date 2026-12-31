@@ -12,7 +12,7 @@ MKNexus.ApiConfig = Object.freeze({
   // see backend/mk-nexus-core/org-structure.gs, directory.gs and
   // modules/org-chart.js). See backend/mk-nexus-core/README.md for the
   // full change log.
-  baseUrl: 'https://script.google.com/macros/s/AKfycbzLGEN0Y9rHskacNzljJif50A6AeGZcaD0MtBIdMhOP3bN2qPJ2Yn5_Qo6CMYf46KXWVA/exec',
+  baseUrl: 'https://script.google.com/macros/s/AKfycbyW3DRWHqpn8MJhKqFunhhhGV-VPGIWqNvSrjLEdN4C_AMDP8cPxJxPOMt6fOnLSITlOg/exec',
   actions: Object.freeze([
     'login', 'validateSession', 'logout',
     'getGovernorates', 'getAdministrations', 'getDistricts', 'getZones', 'getPolygon',
