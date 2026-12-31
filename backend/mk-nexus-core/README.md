@@ -11,7 +11,29 @@ replacing the existing ones of the same name. Files not listed here
 `handleGet*_`/`handleCreate*_`/etc. handlers live — weren't shared for
 this review, so they're untouched and not included here.
 
-## Family phones — Operations module (latest)
+## Geo data — one-request load + data entry (latest)
+
+New file **`geo-data.gs`** + small additions to `config.gs`
+(`SHEETS.KPI_HISTORY`, `ACTIONS.GET_GEO_BUNDLE`/`SAVE_KPIS`) and
+`router.gs` (two routes). Frontend: `assets/js/modules/geo-data-center.js`,
+`assets/js/core/data/kpi-store.js`, `assets/js/core/data/boundaries.js`.
+
+| Action | Who | What |
+|---|---|---|
+| `getGeoBundle` | Admin | names + shapes + KPIs + history in one response (was ~75 requests) |
+| `saveKPIs` (POST, `entries: [...]`) | Admin | the "Enter data" screen; every row is checked before any is written |
+
+`KPI` keeps its current columns; missing ones are added at the end.
+`KPI_History` is created on the first save: one row per region per day,
+which is what the trend line is drawn from.
+
+**To deploy:** add `geo-data.gs` to the Apps Script project, paste the
+updated `config.gs` and `router.gs`, then **Deploy → Manage deployments →
+Edit → New version** (same `/exec` URL). Until then the module still opens
+using the old actions, and "Enter data" keeps figures as a draft on the
+device and says so.
+
+## Family phones — Operations module
 
 New file **`family-phones.gs`** + small additions to `config.gs`
 (`SHEETS.FAMILY_PHONES`, four `ACTIONS`, `ENTITY_TYPES.FAMILY_PHONE`) and

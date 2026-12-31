@@ -1,492 +1,313 @@
 /* =====================================================================
    MK NEXUS — Geo Experience
-   The executive presentation surface for the Geo Intelligence module:
-   command deck, KPI cards, legend, minimap, command actions, map status,
-   and presentation mode. This is the ONLY stylesheet for that surface —
-   it replaces the old geo-module.css/overrides.css split (a base layer
-   plus a second file that silently re-declared half of it to override
-   it). geo-module.css now only holds the GIS Editor tool chrome and the
-   bare map scaffold; nothing here duplicates anything there.
+   The presentation surface of the Geo Intelligence module: KPI deck,
+   indicator bar, ranking, map labels, control dock, story captions, data
+   entry and presentation mode. geo-module.css holds the bare map scaffold
+   and the border-editing tools.
 
-   Everything below consumes tokens.css custom properties — no hardcoded
-   color/radius/blur/shadow values — so the app's theme (or Config.js's
-   THEME object, which writes these same custom properties at runtime)
-   is still the single place controlling the look.
+   Two rules keep this surface fast and readable:
+   - No backdrop-filter over the map. Blurring a live WebGL canvas is redone
+     for every frame the map draws; the panels are near-opaque instead.
+   - The map is dark in both themes, so the panels on it are too: the text
+     and surface tokens are pinned here instead of following theme-light.
    ===================================================================== */
 
-/* ---- Vignette (cinematic edge falloff over the map canvas) ------------
-   Sits above the map canvas (z-index 2 > .geo-module__map's 1) on purpose
-   — it's a frame, not a filter — so it must stay light. The previous
-   version ran a directional wash up to 0.72 black across the right two
-   thirds of the screen, which is roughly where the camera centers a
-   selection (it offsets right to clear the KPI deck on the left) — so any
-   boundary glow rendered there was being crushed dark by this overlay
-   regardless of how bright the line layers themselves were. Edges only,
-   capped well below anything that could visibly dull a glow in the
-   content area. */
+.geo-module {
+  --surface-glass: rgba(9, 33, 27, 0.92);
+  --surface-glass-strong: rgba(6, 25, 20, 0.94);
+  --text-primary: #f1f5f3;
+  --text-secondary: #b9c9c2;
+  --text-muted: #93a69d;
+  --line-soft: rgba(255, 255, 255, 0.09);
+  --geo-gap: 20px;
+  --geo-side-width: 288px;
+}
+
 .geo-module__vignette {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 48%, transparent 42%, rgba(2, 10, 9, 0.12) 80%, rgba(2, 10, 9, 0.3) 100%);
+  background: radial-gradient(ellipse at 50% 48%, transparent 46%, rgba(2, 10, 9, 0.12) 80%, rgba(2, 10, 9, 0.34) 100%);
 }
 
-/* ---- Command deck ------------------------------------------------------ */
+.geo-command-deck,
+.geo-side,
+.geo-metricbar,
+.geo-command-actions {
+  border: 1px solid var(--line-soft);
+  border-radius: 18px;
+  background: var(--surface-glass-strong);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.38);
+}
+.geo-command-deck, .geo-rank, .geo-insights, .geo-data__scroll, .gis-editor__toolbar, .gis-editor__list { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+
+/* ---- KPI deck ---------------------------------------------------------- */
 .geo-command-deck {
   position: absolute;
-  top: 28px;
-  left: 28px;
+  top: var(--geo-gap);
+  left: var(--geo-gap);
   z-index: 4;
-  /* BUG FIX: confirmed live on a large presentation display — this card
-     (560px, then 460px) plus the right rail (tokens.css's
-     --geo-right-rail) left the actual map squeezed into a narrow center
-     strip on a screen that's physically big but not necessarily high-
-     resolution. The map is the hero here, not this card — trimmed the
-     cap again, and every KPI tile inside is now a compact stat rather
-     than a big hero card (see the KPI grid section below), so shrinking
-     the width doesn't just force everything into more scrolling. */
-  width: min(300px, calc(100% - var(--geo-kpi-width) - 44px));
-  max-height: calc(100% - 72px);
+  width: 320px;
+  max-height: calc(100% - var(--geo-gap) * 2);
   overflow: auto;
   padding: 16px;
-  border-radius: var(--card-radius);
-  border: var(--panel-border);
-  /* Was the fully-opaque --surface-panel, which made backdrop-filter's
-     blur below pointless (nothing showed through to blur). Glass over
-     the live satellite map, not a flat card. */
-  background: var(--surface-glass-strong);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--panel-shadow);
-  backdrop-filter: blur(var(--panel-blur));
-  animation: deck-arrive 0.8s var(--ease-premium) both;
 }
+.geo-command-deck__eyebrow { display: flex; align-items: center; gap: 9px; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; color: var(--accent-hover); }
+.geo-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-hover); box-shadow: 0 0 0 4px rgba(82, 201, 155, 0.16); }
+.geo-command-deck__title { margin-top: 6px; font-family: var(--font-display); font-size: 25px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; color: #fff; }
+.geo-command-deck__subtitle { margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
 
-.geo-command-deck__eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: rgba(82, 201, 155, 0.92);
-}
-
-.geo-live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-hover);
-  box-shadow: 0 0 0 5px rgba(82, 201, 155, 0.13), 0 0 20px rgba(82, 201, 155, 0.34);
-  animation: live-pulse 2s ease-in-out infinite;
-}
-
-.geo-command-deck__title {
-  margin-top: 8px;
-  font-family: var(--font-display);
-  font-size: clamp(19px, 1.8vw, 24px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  color: #f6fff8;
-  text-shadow: 0 1px 24px rgba(82, 201, 155, 0.18);
-}
-
-.geo-command-deck__subtitle {
-  margin-top: 5px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: rgba(230, 243, 236, 0.7);
-}
-
-/* Breadcrumb links inside the subtitle — every ancestor is a way back up
-   the drill-down (see geo-state.js's nextDrillFor); only the current
-   boundary (geo-breadcrumb-current) is plain, non-interactive text. */
-.geo-breadcrumb-link {
-  font: inherit;
-  color: rgba(191, 247, 217, 0.82);
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: 2px;
-  transition: color 0.2s var(--ease-premium), text-decoration-color 0.2s var(--ease-premium);
-}
-.geo-breadcrumb-link:hover { color: var(--accent-hover); text-decoration-color: currentColor; }
+.geo-breadcrumb-link { font: inherit; color: #bff7d9; text-decoration: underline; text-decoration-color: rgba(191, 247, 217, 0.3); text-underline-offset: 3px; }
+.geo-breadcrumb-link:hover { text-decoration-color: currentColor; }
 .geo-breadcrumb-sep { color: rgba(230, 243, 236, 0.35); }
-.geo-breadcrumb-current { color: rgba(230, 243, 236, 0.7); }
+.geo-link { font: inherit; color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
 
-/* ---- KPI grid ----------------------------------------------------------- */
-.geo-kpi-grid {
-  display: grid;
-  /* One column, not three — a compact vertical stat list makes this card
-     work at 300px wide instead of needing an equally-cramped 3-up grid
-     at that width (see BUG FIX on .geo-command-deck above). */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  margin-top: 14px;
-}
+.geo-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 12px; }
+.geo-kpi { min-width: 0; padding: 8px 11px; border-radius: 12px; border: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.035); }
+.geo-kpi__label { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.geo-kpi__label i { width: 13px; font-size: 10px; text-align: center; color: var(--accent-hover); }
+.geo-kpi__value-wrap { display: flex; align-items: baseline; gap: 5px; margin-top: 2px; }
+.geo-kpi__value { font-family: var(--font-display); font-size: 18px; font-weight: 700; line-height: 1.2; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.geo-kpi__unit { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; }
 
-.geo-kpi {
-  position: relative;
-  min-width: 0;
-  padding: 10px 12px 9px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  /* Glass sheen (unchanged) + a dark tint that controls legibility +
-     a beet-leaf photo underneath, same "~12% visible" formula as
-     .btn--primary — these tiles sit on the already-blurred command
-     deck, so backdrop-filter here would have nothing new to sample;
-     baking the photo into the tile's own background reads correctly
-     regardless. Credits: assets/images/CREDITS.md. */
-  background-image:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.03)),
-    linear-gradient(145deg, rgba(10, 28, 22, 0.87), rgba(6, 18, 15, 0.91)),
-    url('../images/beet-leaves-closeup.jpg');
-  background-size: auto, auto, cover;
-  background-position: center, center, center;
-  background-repeat: no-repeat;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 34px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
-  transition: transform 0.3s var(--ease-premium), border-color 0.3s var(--ease-premium), box-shadow 0.3s var(--ease-premium);
-}
-
-.geo-kpi:hover {
-  transform: translateY(-3px);
-  border-color: rgba(82, 201, 155, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 48px rgba(0, 0, 0, 0.26);
-}
-
-.geo-kpi::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at top right, rgba(82, 201, 155, 0.14), transparent 60%);
-  pointer-events: none;
-}
-
-.geo-kpi__top { display: flex; align-items: center; justify-content: space-between; }
-
-.geo-kpi__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 9px;
-  margin-bottom: 6px;
-  background: rgba(82, 201, 155, 0.13);
-  color: #bff7d9;
-  font-size: 11px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
+/* The one tile with the photo: it is the headline, the rest support it. */
 .geo-kpi--hero {
   grid-column: 1 / -1;
-  padding: 12px 12px 10px;
-  min-height: 0;
-  border-color: rgba(82, 201, 155, 0.3);
-  background-image:
-    linear-gradient(150deg, rgba(20, 48, 40, 0.82), rgba(10, 24, 20, 0.87)),
-    url('../images/beet-leaves-closeup.jpg');
-  background-size: auto, cover;
-  background-position: center, center 30%;
-  background-repeat: no-repeat;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(82, 201, 155, 0.06), 0 22px 48px rgba(0, 0, 0, 0.28);
-}
-
-.geo-kpi--hero .geo-kpi__icon { width: 30px; height: 30px; margin-bottom: 0; font-size: 13px; }
-.geo-kpi--hero .geo-kpi__value {
-  display: block;
-  margin-top: 6px;
-  font-size: clamp(22px, 2.2vw, 28px);
-  font-weight: 800;
-  color: #ffffff;
-}
-
-.geo-kpi--achievement {
-  grid-column: span 2;
-  border-color: rgba(82, 201, 155, 0.22);
-}
-
-.geo-kpi__label {
-  display: block;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(230, 243, 236, 0.66);
-}
-
-.geo-kpi__value-wrap { display: flex; flex-direction: column; gap: 3px; }
-
-.geo-kpi__value {
-  display: block;
-  font-family: var(--font-display);
-  font-size: clamp(15px, 1.5vw, 18px);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.05;
-  color: #f8fffb;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.geo-kpi__value.is-updating { animation: kpi-value-refresh 0.9s ease both; }
-
-.geo-kpi__unit {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(191, 247, 217, 0.82);
-}
-
-.geo-kpi__unit--small { font-size: 8.5px; letter-spacing: 0.13em; }
-
-/* Achievement ring + linear bar. Same rotate(-90deg) SVG convention as the
-   loading screen's boot ring — one visual language for "circular progress"
-   across the whole app. */
-.geo-kpi__body { display: flex; align-items: center; gap: 12px; }
-
-.geo-kpi__ring { position: relative; flex-shrink: 0; width: 52px; height: 52px; }
-.geo-kpi__ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.geo-kpi__ring-track { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 5; }
-.geo-kpi__ring-progress {
-  fill: none;
-  stroke: var(--accent-hover);
-  stroke-width: 5;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 6px rgba(82, 201, 155, 0.55));
-  transition: stroke-dashoffset 0.9s var(--ease-premium);
-}
-.geo-kpi__ring-label {
-  position: absolute;
-  inset: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: #f8fffb;
-}
-
-.geo-kpi__bar-track { flex: 1; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.geo-kpi__bar-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--progress-gradient);
-  box-shadow: 0 0 18px rgba(82, 201, 155, 0.3);
-  transition: width 0.9s var(--ease-premium);
-}
-
-.geo-kpi-row { grid-column: 1 / -1; display: flex; gap: 8px; }
-.geo-kpi-row .geo-kpi { flex: 1; min-width: 0; }
-
-.geo-kpi-footer {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 0;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  color: rgba(230, 243, 236, 0.55);
-}
-
-.geo-kpi-footer button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-left: 6px;
-  border-radius: 7px;
-  color: var(--accent-hover);
-  background: rgba(255, 255, 255, 0.04);
-  transition: transform 0.5s var(--ease-premium), color 0.25s var(--ease-premium), background 0.25s var(--ease-premium);
-}
-.geo-kpi-footer button:hover { color: #ffffff; background: var(--accent-soft); transform: rotate(180deg); }
-
-.geo-kpi-panel__empty {
-  grid-column: 1 / -1;
-  padding: 18px 4px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-/* ---- Command actions (top-right icon rail) ------------------------------ */
-.geo-command-actions {
-  position: absolute;
-  top: 28px;
-  right: calc(var(--geo-right-rail) + 24px);
-  z-index: 7;
-  display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   gap: 10px;
-  padding: 12px;
-  border-radius: var(--card-radius);
-  border: var(--panel-border);
-  background: var(--surface-glass);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--panel-shadow);
-  backdrop-filter: blur(var(--panel-blur));
+  padding: 13px 13px 13px 15px;
+  border-color: rgba(82, 201, 155, 0.3);
+  background: linear-gradient(110deg, rgba(8, 34, 27, 0.93) 30%, rgba(14, 52, 41, 0.76)), url('../images/beet-leaves-closeup.jpg') center 30% / cover;
 }
+.geo-kpi--hero .geo-kpi__value { display: block; margin: 1px 0; font-size: 31px; font-weight: 800; letter-spacing: -0.02em; }
+.geo-kpi--hero .geo-kpi__unit { font-size: 12px; color: var(--text-secondary); }
 
-.geo-command-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--button-radius);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--text-secondary);
-  background: var(--button-bg);
-  font-size: 0;
-  transition: transform 0.25s var(--ease-premium), background 0.25s var(--ease-premium), border-color 0.25s var(--ease-premium), color 0.25s var(--ease-premium);
-}
-.geo-command-btn i { font-size: 16px; }
-.geo-command-btn span { display: none; }
-.geo-command-btn:hover,
-.geo-command-btn.is-playing {
-  transform: translateY(-1px);
-  color: var(--text-primary);
-  border-color: rgba(82, 201, 155, 0.24);
-  background: var(--button-hover-bg);
-  /* Same glow language as .btn--primary on the landing page, so the
-     in-app map controls read as the same product, not a plainer one. */
-  box-shadow: 0 8px 22px rgba(58, 150, 120, 0.28);
-}
-.geo-command-btn:active { transform: translateY(0) scale(0.94); }
-.geo-command-btn.is-playing i { animation: spin 1.4s linear infinite; }
+.geo-kpi__ring { position: relative; flex-shrink: 0; width: 92px; height: 92px; }
+.geo-kpi__ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.geo-kpi__ring-track { fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 6; }
+.geo-kpi__ring-progress { fill: none; stroke: var(--accent-hover); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.8s var(--ease-premium); }
+.geo-kpi__ring-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 16px; font-weight: 700; color: #fff; }
+.geo-kpi__ring-label small { font-family: var(--font-body); font-size: 8.5px; font-weight: 500; color: var(--text-secondary); }
 
-/* Static "on" state — the GIS-tools toggle (phone-only, see below) uses
-   this instead of .is-playing (that one also spins the icon, meant for
-   the story button's one-shot animation, not a persistent toggle). */
-.geo-command-btn.is-active {
-  color: var(--text-primary);
-  border-color: rgba(82, 201, 155, 0.4);
-  background: var(--button-hover-bg);
-}
+.geo-kpi-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-muted); }
+.geo-kpi-footer button { flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px; color: var(--accent-hover); background: rgba(255, 255, 255, 0.05); }
+.geo-kpi-footer button:hover { color: #fff; background: var(--accent-soft); }
+.geo-kpi-panel__empty { grid-column: 1 / -1; padding: 14px 4px; font-size: 13px; color: var(--text-secondary); }
 
-/* Only meaningful at <= 900px (see the media query below, and the
-   .gis-editor display:none it pairs with in geo-module.css) — desktop
-   always shows the GIS Editor toolbar/panel, so there is nothing for this
-   button to toggle there. */
-.geo-command-btn--gis-toggle { display: none; }
+.geo-trend { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.geo-trend__head, .geo-trend__axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary); }
+.geo-trend__axis { font-size: 10px; color: var(--text-muted); }
+.geo-trend__read b { color: #fff; }
+.geo-trend svg { display: block; width: 100%; margin: 4px 0; overflow: visible; touch-action: none; }
+.geo-trend polyline { fill: none; stroke: var(--accent-hover); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.geo-trend circle { fill: var(--accent-hover); stroke: #06190f; stroke-width: 2; }
 
-/* ---- Map status readout (bottom-right) ---------------------------------- */
-.geo-map-status {
+.geo-command-deck__extras { display: flex; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.geo-legend { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.geo-legend__title { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.geo-legend__item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-secondary); }
+.geo-legend__swatch { width: 16px; height: 0; border-top: 3px solid #8ffff0; }
+.geo-legend__swatch--administration { border-top: 2px dashed #96ffeb; }
+.geo-legend__swatch--district { border-top: 1.5px solid #c8fff3; }
+.geo-legend__opacity { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
+.geo-legend__opacity label { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
+
+.geo-minimap { width: 104px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.geo-minimap__frame { width: 100%; height: 96px; }
+.geo-minimap__frame svg { width: 100%; height: 100%; }
+.geo-minimap__frame path { fill: rgba(143, 255, 240, 0.1); stroke: rgba(143, 255, 240, 0.55); stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.geo-minimap__frame path:hover { fill: rgba(143, 255, 240, 0.25); }
+.geo-minimap__frame path.is-active { fill: rgba(82, 201, 155, 0.5); }
+.geo-minimap__frame path.is-current { fill: #fff; pointer-events: none; }
+.geo-minimap__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-secondary); }
+
+/* ---- Indicator bar (top centre) ---------------------------------------- */
+.geo-metricbar {
   position: absolute;
-  right: 28px;
-  bottom: 28px;
+  top: var(--geo-gap);
+  left: calc(320px + var(--geo-gap) * 2);
+  right: calc(var(--geo-side-width) + var(--geo-gap) * 2 + 50px);
   z-index: 4;
-  padding: 11px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(7, 24, 20, 0.78);
-  backdrop-filter: blur(20px);
-  color: rgba(239, 255, 245, 0.75);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  width: fit-content;
+  max-width: calc(100% - 320px - var(--geo-side-width) - var(--geo-gap) * 4 - 50px);
+  margin-inline: auto;
+  padding: 6px;
 }
-.geo-map-status__sep { margin: 0 8px; color: rgba(34, 197, 94, 0.9); }
+.geo-metricbar__tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.geo-metricbar__tabs button { display: flex; align-items: center; gap: 7px; flex: 1 0 auto; justify-content: center; min-height: 34px; padding: 0 12px; border-radius: 12px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.geo-metricbar__tabs button:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+.geo-metricbar__tabs button.is-active { color: #04140f; background: var(--accent-hover); }
+.geo-metricbar__scale { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 6px 8px 3px; font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.geo-metricbar__scale i { width: 150px; height: 7px; border-radius: 4px; }
 
-/* ---- Legend + Minimap row ------------------------------------------------- */
-/* BUG FIX: confirmed live, twice — Legend/Minimap used to float
-   independently at a fixed screen corner (first bottom-right, colliding
-   with the GIS Editor's right-rail panels; moved to bottom-left, which
-   then collided with the command deck instead, since that deck's own KPI
-   content is already tall enough to need internal scrolling on a normal
-   screen — there was never a free corner for a *third* independent
-   floating box). Folded into the deck's own scroll flow instead (see
-   geo-module.js) — a row at the bottom of the same card, so they scroll
-   together with the KPI grid and can never land on top of anything else,
-   on any screen. */
-.geo-command-deck__extras {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+/* ---- Labels on the map -------------------------------------------------- */
+.geo-label { cursor: pointer; transition: opacity 0.2s; }
+.geo-label.is-hidden .geo-label__box { opacity: 0; pointer-events: none; }
+.geo-label__box { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 9px; border-radius: 9px; background: rgba(4, 18, 14, 0.82); border: 1px solid rgba(255, 255, 255, 0.14); font-family: var(--font-body); color: #fff; white-space: nowrap; transition: opacity 0.2s, background 0.2s; }
+.geo-label b { font-size: 11.5px; font-weight: 600; }
+.geo-label span { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: #c4ffe9; }
+.geo-label:hover .geo-label__box { border-color: #fff; }
+.geo-label.is-selected .geo-label__box { background: #f3fffa; border-color: #fff; color: #06190f; }
+.geo-label.is-selected span { color: #0d5b44; }
+.geo-module.is-gis-tools-open .geo-label { pointer-events: none; }
+
+/* ---- Search, ranking, key points (right) -------------------------------- */
+.geo-side { position: absolute; top: var(--geo-gap); right: var(--geo-gap); bottom: 66px; z-index: 4; width: var(--geo-side-width); display: flex; flex-direction: column; padding: 12px; }
+.geo-search { position: relative; }
+.geo-search > i { position: absolute; left: 12px; top: 12px; font-size: 12px; color: var(--text-muted); }
+.geo-search input { width: 100%; height: 36px; padding: 0 12px 0 34px; border-radius: 11px; border: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.05); color: #fff; font: 500 13px var(--font-body); }
+.geo-search input::placeholder { color: var(--text-muted); }
+.geo-search__results { position: absolute; inset: 40px 0 auto; z-index: 2; list-style: none; padding: 5px; border-radius: 12px; border: 1px solid var(--line-strong); background: #0b2a22; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); }
+.geo-search__results button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 9px; border-radius: 8px; font-size: 13px; color: #fff; }
+.geo-search__results button:hover, .geo-search__results button:focus-visible { background: rgba(82, 201, 155, 0.18); }
+.geo-search__results small { color: var(--text-muted); }
+
+.geo-side__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 13px 4px 6px; }
+.geo-side__head h2 { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: #fff; }
+.geo-side__head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted); }
+.geo-rank { flex: 1 1 auto; min-height: 90px; overflow-y: auto; list-style: none; }
+.geo-rank button { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 3px 7px; width: 100%; padding: 6px 7px; border-radius: 9px; text-align: start; font-size: 13px; color: var(--text-primary); }
+.geo-rank button:hover { background: rgba(255, 255, 255, 0.06); }
+.geo-rank button.is-selected { background: rgba(82, 201, 155, 0.2); }
+.geo-rank__n { font-size: 11px; color: var(--text-muted); }
+.geo-rank__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.geo-rank__value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.geo-rank__bar { grid-column: 2 / -1; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.geo-rank__bar i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: #2fa581; }
+.geo-rank__bar i.is-tare { background: #cf8426; }
+
+.geo-insights { flex: 0 1 auto; min-height: 0; max-height: 46%; overflow-y: auto; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.geo-insights:empty { display: none; }
+.geo-insights h3 { margin: 0 4px 6px; font-family: var(--font-display); font-size: 13px; color: #fff; }
+.geo-insights p { display: flex; gap: 9px; padding: 4px; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.geo-insights p > i { width: 14px; margin-top: 3px; text-align: center; font-size: 11px; color: var(--accent-hover); }
+.geo-insights b { color: #fff; }
+.geo-module.is-gis-tools-open .geo-side { display: none; }
+
+/* ---- Control dock (bottom centre) --------------------------------------- */
+.geo-command-actions { position: absolute; left: calc(320px + var(--geo-gap) * 2); right: calc(var(--geo-side-width) + var(--geo-gap) * 2); bottom: var(--geo-gap); z-index: 7; width: fit-content; margin-inline: auto; display: flex; align-items: center; gap: 2px; padding: 6px; }
+.geo-command-actions__sep { width: 1px; height: 30px; margin: 0 4px; background: var(--line-soft); }
+.geo-command-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 50px; height: 46px; padding: 0 6px; border-radius: 12px; color: var(--text-secondary); transition: background 0.2s, color 0.2s; }
+.geo-command-btn i { font-size: 15px; }
+.geo-command-btn span { font-size: 10px; font-weight: 500; white-space: nowrap; }
+.geo-command-btn:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.geo-command-btn:disabled { opacity: 0.35; cursor: default; }
+.geo-command-btn.is-active { color: #04140f; background: var(--accent-hover); }
+.geo-command-btn--primary { color: #04140f; background: #c4ffe9; }
+.geo-command-btn--primary:hover:not(:disabled) { color: #04140f; background: #fff; }
+.geo-module :is(button, input):focus-visible { outline: 2px solid #c4ffe9; outline-offset: 2px; }
+
+.geo-map-status { position: absolute; right: var(--geo-gap); bottom: var(--geo-gap); z-index: 4; width: var(--geo-side-width); padding: 8px 10px; border-radius: 12px; background: rgba(6, 25, 20, 0.9); text-align: center; font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+.geo-map-status__sep { margin: 0 4px; opacity: 0.5; }
+#geoMapStatus[data-state="ok"] { color: var(--accent-hover); }
+#geoMapStatus[data-state="error"] { color: var(--danger-text); }
+
+/* ---- Story caption -------------------------------------------------------- */
+.geo-story { position: absolute; left: calc(320px + var(--geo-gap) * 2); right: calc(var(--geo-side-width) + var(--geo-gap) * 2); bottom: 96px; z-index: 5; text-align: center; pointer-events: none; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.8); }
+.geo-story small { font-size: 12px; color: #c4ffe9; }
+.geo-story h2 { font-family: var(--font-display); font-size: clamp(24px, 2.8vw, 42px); font-weight: 700; line-height: 1.2; }
+.geo-story p { margin-top: 4px; font-size: clamp(14px, 1.2vw, 19px); font-weight: 500; }
+
+/* ---- Data entry ------------------------------------------------------------ */
+.geo-data { position: absolute; inset: 0; z-index: 20; display: flex; padding: var(--geo-gap); background: rgba(1, 10, 8, 0.72); }
+.geo-data__card { display: flex; flex-direction: column; width: min(1240px, 100%); margin: auto; max-height: 100%; border-radius: 18px; border: 1px solid var(--line-strong); background: #08221b; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); color: var(--text-primary); overflow: hidden; animation: geo-data-in 0.25s var(--ease-premium); }
+@keyframes geo-data-in { from { opacity: 0; transform: translateY(10px); } }
+.geo-data__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px 20px 13px; }
+.geo-data__head h2 { font-family: var(--font-display); font-size: 21px; font-weight: 700; color: #fff; }
+.geo-data__head p { margin-top: 2px; font-size: 13px; color: var(--text-secondary); }
+.geo-data__tools { display: flex; gap: 7px; flex-shrink: 0; }
+.geo-data__tools button { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.05); font-size: 13px; color: var(--text-primary); }
+.geo-data__tools button:hover { background: rgba(255, 255, 255, 0.12); }
+.geo-data__scroll { flex: 1; min-height: 0; overflow: auto; border-block: 1px solid var(--line-soft); }
+.geo-data table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.geo-data thead th { position: sticky; top: 0; z-index: 2; padding: 9px 10px; background: #0e3027; text-align: end; font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.geo-data thead th:first-child { z-index: 3; text-align: start; }
+.geo-data thead small { display: block; font-size: 10px; font-weight: 400; color: var(--text-muted); }
+.geo-data tbody th, .geo-data thead th:first-child { position: sticky; left: 0; }
+.geo-data tbody th { z-index: 1; min-width: 200px; padding: 0 12px; background: #08221b; text-align: start; font-weight: 500; white-space: nowrap; }
+.geo-data tbody :is(th, td) { height: 38px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.geo-data tr.is-depth-0 > * { background: #0d2d25; font-weight: 700; }
+.geo-data tr.is-depth-1 > * { background: #0a271f; font-weight: 600; }
+.geo-data td { padding: 0 3px; }
+.geo-data td.is-auto { padding: 0 12px; text-align: end; color: #c4ffe9; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.geo-data input[data-key] { width: 100%; min-width: 92px; height: 31px; padding: 0 9px; border: 1px solid transparent; border-radius: 7px; background: rgba(255, 255, 255, 0.05); color: #fff; text-align: end; font: 500 13px var(--font-body); font-variant-numeric: tabular-nums; }
+.geo-data input[data-key]:hover { border-color: rgba(255, 255, 255, 0.18); }
+.geo-data input[data-key]::placeholder { color: #8aa197; }
+.geo-data input.is-changed { border-color: #e0a13a; background: rgba(224, 161, 58, 0.14); }
+.geo-data input.is-wrong { border-color: var(--danger); background: var(--danger-soft); }
+.geo-data__foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; }
+.geo-data__foot > span { flex: 1; font-size: 13px; color: var(--text-secondary); }
+.geo-data__foot > span.is-error { color: var(--danger-text); }
+.geo-data__foot > span.is-ok { color: var(--accent-hover); }
+.geo-data__foot .btn { min-height: 40px; padding: 0 22px; }
+.geo-data__foot .btn:disabled { opacity: 0.4; cursor: default; }
+
+/* ---- Presentation mode ------------------------------------------------------ */
+.geo-presentation-exit { display: none; position: absolute; top: var(--geo-gap); right: var(--geo-gap); z-index: 8; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--line-strong); background: rgba(3, 20, 17, 0.85); font-size: 12px; color: #fff; opacity: 0.55; }
+.geo-presentation-exit:hover, .geo-presentation-exit:focus-visible { opacity: 1; }
+.geo-module.is-presentation { position: fixed; inset: 0; z-index: 600; height: 100vh; border-radius: 0; }
+.geo-module.is-presentation .geo-presentation-exit { display: flex; }
+.geo-module.is-presentation :is(.geo-command-deck__extras, .gis-editor, .geo-search, .geo-map-status, .maplibregl-ctrl-top-right, #geoDataBtn, #geoGisToolsBtn, .geo-kpi-footer button) { display: none; }
+.geo-module.is-presentation .geo-side { top: 68px; bottom: var(--geo-gap); }
+.geo-module.is-presentation .geo-side__head { margin-top: 2px; }
+.geo-module.is-presentation.is-story .geo-command-actions { opacity: 0.25; }
+.geo-module.is-presentation .geo-command-actions:hover { opacity: 1; }
+/* Read from across a meeting room. */
+@media (min-width: 1700px) {
+  .geo-module.is-presentation :is(.geo-command-deck, .geo-side) { zoom: 1.25; }
 }
 
-.geo-legend {
-  flex: 1 1 140px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--legend-gap);
-  padding: 10px 10px 9px;
-  border-radius: var(--radius-sm);
-  border: var(--legend-border);
-  background: var(--surface-glass);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--panel-shadow);
+/* ---- Smaller screens ---------------------------------------------------------- */
+@media (max-width: 1500px) {
+  .geo-metricbar__tabs button { padding: 0 9px; font-size: 12px; }
+  .geo-command-btn { min-width: 44px; padding: 0 4px; }
+}
+@media (max-width: 1380px) {
+  .geo-module { --geo-side-width: 250px; --geo-gap: 12px; }
+  .geo-command-deck { width: 290px; padding: 14px; }
+  .geo-kpi { padding: 8px 9px; }
+  .geo-kpi__value { font-size: 16px; }
+  .geo-kpi--hero .geo-kpi__value { font-size: 27px; }
+  .geo-kpi__ring { width: 80px; height: 80px; }
+  .geo-kpi__ring-label { font-size: 14px; }
+  .geo-kpi__ring-label small { font-size: 8px; }
+  .geo-metricbar { left: 314px; right: 324px; max-width: calc(100% - 638px); }
+  .geo-metricbar__tabs button i { display: none; }
+  .geo-command-actions, .geo-story { left: 314px; right: 274px; }
+  .geo-command-btn { min-width: 38px; }
+  .geo-command-actions__sep { margin: 0 1px; }
+  .geo-module__map .maplibregl-ctrl-top-right { right: 268px; top: 10px; }
+}
+@media (max-width: 1180px) {
+  .geo-command-btn span { display: none; }
 }
 
-.geo-legend__title {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: rgba(82, 201, 155, 0.92);
+/* Phone / small tablet: map on top, figures in a sheet below it, one row of
+   controls between them. */
+@media (max-width: 900px) {
+  .geo-metricbar { left: 8px; right: 8px; top: 8px; max-width: none; width: auto; }
+  .geo-command-deck { top: 56%; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: none; }
+  .geo-side { display: none; }
+  .geo-command-actions { left: 8px; right: 8px; bottom: calc(44% + 6px); max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; }
+  .geo-command-btn { min-width: 40px; height: 40px; flex-shrink: 0; }
+  .geo-map-status { display: none; }
+  .geo-story { left: 8px; right: 8px; bottom: calc(44% + 66px); }
+  .geo-module.is-gis-tools-open .geo-command-deck { display: none; }
+  .geo-data { padding: 0; }
+  .geo-data__card { height: 100%; border-radius: 0; }
+  .geo-data__head { flex-direction: column; padding: 12px; }
+  .geo-data__head p { display: none; }
+  .geo-data tbody th { min-width: 130px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .geo-data__foot { flex-wrap: wrap; padding: 10px 12px; }
+  .geo-data__foot > span { flex: 1 0 100%; }
 }
 
-.geo-legend__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: rgba(235, 252, 243, 0.82);
-}
-
-.geo-legend__swatch {
-  width: 16px;
-  height: 9px;
-  border-radius: 3px;
-  border: 1.5px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.03);
-}
-
-/* Each swatch mirrors the actual line treatment used for that boundary
-   level on the map (config.js's THEME.map.levels), so the legend teaches
-   the map's own visual language instead of generic, unrelated dots. */
-.geo-legend__swatch--governorate {
-  background: rgba(143, 255, 240, 0.22);
-  border-color: rgba(143, 255, 240, 0.85);
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.03), 0 0 8px rgba(99, 255, 215, 0.35);
-}
-.geo-legend__swatch--administration { background: transparent; border-style: dashed; border-color: rgba(150, 255, 235, 0.75); }
-.geo-legend__swatch--district { background: transparent; border-width: 1px; border-color: rgba(200, 255, 243, 0.65); }
-
-/* Live dial for the permanent boundary-line stack — a presenter control,
-   not a data legend item, so it gets its own row with a top rule to read
-   as a separate action rather than one more boundary type. */
-.geo-legend__opacity {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.geo-legend__opacity label {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(230, 243, 236, 0.66);
+@media (prefers-reduced-motion: reduce) {
+  .geo-data__card { animation: none; }
+  .geo-kpi__ring-progress { transition: none; }
 }
 
 /* Shared "cinematic dial" look for every 0..100 slider on the geo screen
@@ -527,170 +348,3 @@
 }
 .geo-legend__opacity input[type="range"]::-moz-range-track,
 .gis-editor__opacity input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
-
-/* ---- Minimap --------------------------------------------------------------- */
-.geo-minimap {
-  /* Now a row inside .geo-command-deck__extras alongside .geo-legend —
-     see the BUG FIX comment above it. */
-  flex: 1 1 140px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px;
-  border-radius: var(--radius-sm);
-  border: var(--minimap-border);
-  background: var(--minimap-bg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--panel-shadow);
-}
-
-.geo-minimap__frame {
-  position: relative;
-  width: 78px;
-  height: 58px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: radial-gradient(circle at 30% 25%, rgba(82, 201, 155, 0.2), transparent 25%),
-    linear-gradient(145deg, rgba(3, 18, 15, 0.96), rgba(16, 42, 37, 0.86));
-}
-.geo-minimap__frame::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(120deg, rgba(255, 255, 255, 0.08), transparent 40%, rgba(255, 255, 255, 0.03));
-}
-
-.geo-minimap__marker {
-  position: absolute;
-  inset: 20% 32% 24% 24%;
-  border-radius: 22px;
-  border: 2px solid rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 0 0 10px rgba(255, 255, 255, 0.03);
-  transition: border-color 0.4s var(--ease-premium), box-shadow 0.4s var(--ease-premium);
-}
-.geo-minimap__marker.is-active {
-  border-color: rgba(82, 201, 155, 0.72);
-  box-shadow: inset 0 0 0 10px rgba(82, 201, 155, 0.12), 0 0 28px rgba(82, 201, 155, 0.24);
-}
-
-.geo-minimap__meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.geo-minimap__label { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(82, 201, 155, 0.9); }
-.geo-minimap__name { font-size: 12px; font-weight: 600; color: #f5fff8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* ---- Presentation mode ------------------------------------------------------ */
-.geo-module.is-presentation .geo-command-deck { top: 7vh; left: 7vw; }
-.geo-module.is-presentation .geo-command-actions,
-.geo-module.is-presentation .geo-command-deck__extras,
-.geo-module.is-presentation .gis-editor { display: none; }
-.geo-module.is-presentation .geo-map-status { right: 7vw; bottom: 7vh; }
-
-.geo-presentation-exit {
-  display: none;
-  position: absolute;
-  top: 28px;
-  right: 30px;
-  z-index: 5;
-  align-items: center;
-  gap: 8px;
-  min-height: 35px;
-  padding: 0 13px;
-  border: 1px solid var(--accent);
-  color: var(--accent-core);
-  background: rgba(3, 20, 17, 0.7);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  text-transform: uppercase;
-}
-.geo-module.is-presentation .geo-presentation-exit { display: flex; }
-
-/* ---- Keyframes -------------------------------------------------------------- */
-@keyframes deck-arrive { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
-@keyframes live-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes kpi-value-refresh { 0% { opacity: 0.25; transform: translateY(4px); } 100% { opacity: 1; transform: translateY(0); } }
-
-/* ---- Responsive -------------------------------------------------------------- */
-@media (max-width: 1200px) {
-  .geo-command-deck { width: min(300px, calc(100% - 320px)); }
-}
-
-/* ---- Phone / small tablet (<= 900px) -------------------------------------
-   Three independently floating pieces used to share this space with no
-   coordination at all: this deck (top-left), the command-actions rail
-   (top-right, vertical), and the GIS Editor toolbar + boundary list
-   (right edge, see geo-module.css) — each sized/positioned only with
-   desktop room in mind. Below that width they landed stacked on top of
-   one another (confirmed live: the command-actions rail sat directly
-   over the GIS Editor toolbar, both over the deck), burying the map and
-   most of the KPI content under a pile of overlapping glass panels.
-
-   Rebuilt as clearly separated horizontal bands instead, top to bottom:
-     1. KPI deck (this section)
-     2. GIS Editor toolbar + boundary list — hidden by default here (see
-        geo-module.css's .gis-editor / .is-gis-tools-open); a phone isn't
-        where boundary polygons get drawn, and hiding an always-on power
-        tool by default is what actually leaves room for the map. The new
-        "Editor tools" button below reveals it as a third band when an
-        Admin does need it.
-     3. A single bottom bar: the command-actions rail, turned horizontal
-        and centered — replaces the old top-right floating rail, which
-        can no longer land on top of anything above it.
-   The map-status readout (bottom-right on desktop) is dropped here
-   rather than fitted in beside that bar — the deck's own "LIVE GEO
-   INTELLIGENCE" eyebrow (with the same pulsing dot) already carries the
-   "this is live" cue, and there is no clear, non-overlapping spot left
-   for a second element on the same bottom edge as a full-width bar.
-   ---------------------------------------------------------------------- */
-@media (max-width: 900px) {
-  .geo-module__map { inset: 0; }
-
-  .geo-command-deck {
-    left: 10px;
-    top: 10px;
-    width: calc(100% - 20px);
-    /* More room when the GIS Editor band (below) is closed — the common
-       case on a phone — since nothing else needs that space then. */
-    max-height: calc(100% - 74px);
-  }
-  .geo-module.is-gis-tools-open .geo-command-deck { max-height: 36vh; }
-  .geo-command-deck__extras { flex-direction: column; }
-
-  .geo-command-actions {
-    top: auto;
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
-    flex-direction: row;
-    /* Not `wrap`: 6 buttons wrapping to a second row makes the bar taller
-       than .geo-command-deck's reserved clearance above it, so the two
-       would overlap again — the exact bug this whole section exists to
-       avoid. Shrinking to fit (below the 380px query) keeps it one row
-       on every phone width instead. */
-    flex-wrap: nowrap;
-    justify-content: center;
-    gap: 6px;
-    padding: 6px;
-  }
-  .geo-command-btn--gis-toggle { display: inline-flex; }
-  .geo-command-btn { width: 40px; height: 40px; flex-shrink: 1; }
-  .geo-command-btn i { font-size: 14px; }
-
-  .geo-map-status { display: none; }
-
-  /* Only relevant while actively drawing/editing with the GIS Editor
-     tools open (see geo-module.css) — a transient banner, so it's allowed
-     to sit over the deck's top edge (higher z-index, same as desktop)
-     rather than needing a permanently reserved band of its own. */
-  .gis-editor__status { top: 10px; left: 10px; right: 10px; width: auto; }
-}
-
-/* 6 buttons at 40px + 6px gaps need ~276px — doesn't clear a 320-360px
-   phone once the 20px side margins are subtracted. Shrink further rather
-   than let flex-shrink squash them unevenly (a `width` on a flex item is
-   only a hint; without an explicit smaller size here they'd compress to
-   inconsistent, harder-to-tap widths instead of shrinking uniformly). */
-@media (max-width: 380px) {
-  .geo-command-actions { gap: 4px; padding: 5px; }
-  .geo-command-btn { width: 34px; height: 34px; }
-  .geo-command-btn i { font-size: 12px; }
-}

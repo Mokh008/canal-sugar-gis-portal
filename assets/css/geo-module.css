@@ -54,9 +54,9 @@
 .geo-module__map .maplibregl-canvas-container { background: transparent; }
 
 .geo-module__map .maplibregl-ctrl-top-right {
-  top: 24px;
-  right: 24px;
-  opacity: 0.72;
+  top: 22px;
+  right: 326px; /* clear of .geo-side */
+  opacity: 0.8;
   transition: opacity 0.25s var(--ease-premium);
 }
 .geo-module__map .maplibregl-ctrl-top-right:hover { opacity: 1; }
@@ -64,8 +64,7 @@
 .geo-module__map .maplibregl-ctrl-group {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
-  background: rgba(5, 20, 17, 0.78);
-  backdrop-filter: blur(24px);
+  background: rgba(5, 20, 17, 0.9);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
 }
 
@@ -94,7 +93,6 @@
   border: var(--panel-border);
   background: var(--surface-glass-strong);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--panel-shadow);
-  backdrop-filter: blur(var(--panel-blur));
   transition: opacity 0.15s var(--ease-premium), box-shadow 0.15s var(--ease-premium);
 }
 
@@ -102,8 +100,8 @@
 .gis-editor__panel.is-dragging { opacity: 0.88; box-shadow: 0 28px 64px rgba(0, 0, 0, 0.5); }
 
 .gis-editor__toolbar {
-  top: 124px;
-  right: 24px;
+  top: 20px;
+  right: 20px;
   width: calc(var(--geo-right-rail) - 32px);
   height: min(36vh, 340px);
   display: flex;
@@ -184,9 +182,11 @@
 
 .gis-editor__status {
   position: absolute;
-  top: 92px;
-  right: 26px;
-  width: min(340px, calc(100% - 300px));
+  top: 96px;
+  left: 50%;
+  width: min(420px, calc(100% - 40px));
+  margin-inline-start: calc(min(420px, 100% - 40px) / -2);
+  text-align: center;
   padding: 10px 12px;
   border-radius: 14px;
   border: 1px solid rgba(82, 201, 155, 0.16);
@@ -211,8 +211,8 @@
      room is actually left above the map-status pill, on any screen —
      shrinks gracefully on a short viewport (the list already scrolls
      internally either way) instead of overflowing it. */
-  top: calc(124px + min(36vh, 340px) + 10px);
-  right: 24px;
+  top: calc(20px + min(36vh, 340px) + 10px);
+  right: 20px;
   bottom: 68px; /* clears .geo-map-status (bottom:28px, ~38px tall) with room to spare */
   width: calc(var(--geo-right-rail) - 32px);
   display: flex;
@@ -276,7 +276,12 @@
    dragged/resized yet — gis-editor-ui.js writes left/top/width/height
    inline the moment a panel is moved or resized, and inline styles always
    win over these, on any breakpoint. */
+/* A drawing tool, not part of the everyday view: hidden until the "Edit
+   borders" button opens it, where it takes the ranking panel's place. */
+.geo-module:not(.is-gis-tools-open) .gis-editor { display: none; }
+
 @media (max-width: 900px) {
+  .geo-module__map .maplibregl-ctrl-top-right { right: 12px; top: 12px; display: none; }
   /* Phone/small-tablet: hidden by default (see geo-experience.css's
      command-actions "Editor tools" button, which toggles
      .is-gis-tools-open) instead of permanently floating over the map and

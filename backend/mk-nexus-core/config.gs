@@ -20,6 +20,8 @@ const CONFIG = {
     AGRICULTURAL_ZONES: 'Agricultural_Zones',
     GEOJSON: 'GeoJSON',
     KPI: 'KPI',
+    // Daily KPI snapshots, auto-created on first save (see geo-data.gs).
+    KPI_HISTORY: 'KPI_History',
     PRESENTATION: 'Presentation',
     SETTINGS: 'Settings',
     AUDIT_LOG: 'Audit_Log',
@@ -157,6 +159,9 @@ const CONFIG = {
 
     // KPI
     GET_KPI_AGGREGATE: 'getKPIAggregate',
+    // Geo Intelligence: one-request load + the data-entry screen. See geo-data.gs.
+    GET_GEO_BUNDLE: 'getGeoBundle',
+    SAVE_KPIS: 'saveKPIs',
 
     // Presentation
     CREATE_PRESENTATION: 'createPresentation',

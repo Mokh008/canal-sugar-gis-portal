@@ -11,6 +11,7 @@ MKNexus.AnimationTicker = (function () {
   const tasks = new Map(); // id -> { fn, intervalMs, lastRun }
   let frame = null;
   let running = false;
+  let paused = false; // Geo module is not on screen (see geo-module.js)
 
   function loop(now) {
     tasks.forEach((task) => {
@@ -28,7 +29,7 @@ MKNexus.AnimationTicker = (function () {
   }
 
   function start() {
-    if (running) return;
+    if (running || paused || document.hidden) return;
     running = true;
     frame = requestAnimationFrame(loop);
   }
@@ -52,6 +53,12 @@ MKNexus.AnimationTicker = (function () {
     if (!tasks.size) stop();
   }
 
+  function setPaused(value) {
+    paused = value;
+    if (paused) stop();
+    else if (tasks.size) start();
+  }
+
   function isRegistered(id) {
     return tasks.has(id);
   }
@@ -63,5 +70,5 @@ MKNexus.AnimationTicker = (function () {
     });
   }
 
-  return { register, unregister, isRegistered };
+  return { register, unregister, isRegistered, setPaused };
 })();

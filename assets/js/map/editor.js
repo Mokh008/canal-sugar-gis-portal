@@ -20,6 +20,18 @@ MKNexus.GISEditor = (function () {
   let draggingVertexIndex = null;
   let selectedVertexIndex = null;
   let hoveredVertexIndex = null;
+  // Undo while a shape is being drawn/edited steps through ITS points; the
+  // stacks below are for finished shapes.
+  let draftUndo = [];
+  let draftRedo = [];
+  function recordDraft() { draftUndo.push(draftCoords.slice()); draftRedo = []; }
+  function stepDraft(from, to) {
+    if (!from.length) return;
+    to.push(draftCoords.slice());
+    draftCoords = from.pop();
+    selectedVertexIndex = null;
+    MKNexus.Layers.setDraft(map, draftCoords);
+  }
   const undoStack = [];
   const redoStack = [];
 
@@ -40,6 +52,7 @@ MKNexus.GISEditor = (function () {
   function onMapClick(e) {
     if (!editMode || mode !== 'drawing') return;
     if (e.originalEvent?.detail > 1) return;
+    recordDraft();
     draftCoords.push(snappedLngLat(e)?.coordinate || screenToLngLat(e));
     MKNexus.Layers.setDraft(map, draftCoords);
   }
@@ -55,6 +68,7 @@ MKNexus.GISEditor = (function () {
     if (mode !== 'editing') return;
     const feature = e.features?.[0];
     if (!feature) return;
+    recordDraft();
     draggingVertexIndex = feature.properties.index;
     selectedVertexIndex = draggingVertexIndex;
     MKNexus.Layers.setVertexDragging(map, draggingVertexIndex, draftCoords.length);
@@ -132,6 +146,8 @@ MKNexus.GISEditor = (function () {
     editingBoundaryId = null;
     selectedEntity = null;
     draftCoords = [];
+    draftUndo = [];
+    draftRedo = [];
     draggingVertexIndex = null;
     hoveredVertexIndex = null;
     selectedVertexIndex = null;
@@ -156,7 +172,14 @@ MKNexus.GISEditor = (function () {
     redoStack.length = 0;
   }
   function restore(next, fromStack) {
+    const before = new Map(MKNexus.Boundaries.getAll().map((boundary) => [boundary.id, JSON.stringify(boundary.geometry)]));
     MKNexus.Boundaries.replaceAll(next);
+    // Undo/redo used to change this browser only, leaving the server on the
+    // shape that had just been undone. Send every shape that changed.
+    MKNexus.Boundaries.getAll().forEach((boundary) => {
+      if (!boundary.geometry || before.get(boundary.id) === JSON.stringify(boundary.geometry)) return;
+      saveGeometry(boundary.id, boundary.type, cleanCoordinates(boundary.geometry.coordinates[0]));
+    });
     MKNexus.Layers.refreshBoundaries(map);
     MKNexus.GISEditorUI.refreshList();
     if (fromStack) {
@@ -169,11 +192,13 @@ MKNexus.GISEditor = (function () {
     }
   }
   function undo() {
+    if (mode !== 'idle') { stepDraft(draftUndo, draftRedo); return; }
     if (!undoStack.length) return;
     redoStack.push(snapshot());
     restore(undoStack.pop(), true);
   }
   function redo() {
+    if (mode !== 'idle') { stepDraft(draftRedo, draftUndo); return; }
     if (!redoStack.length) return;
     undoStack.push(snapshot());
     restore(redoStack.pop(), true);
@@ -254,6 +279,14 @@ MKNexus.GISEditor = (function () {
     applySelection(boundaryId, { moveCamera: false });
   }
 
+  // The Save button: finishes whichever of the two is in progress (it used
+  // to do nothing while drawing a new shape).
+  function save() {
+    if (mode !== 'idle' && cleanCoordinates(draftCoords).length < 3) { MKNexus.Toast?.warning('Add at least 3 points before saving.'); return; }
+    if (mode === 'drawing') finishDrawing();
+    else if (mode === 'editing') finishEditing();
+  }
+
   function deleteBoundary(boundaryId) {
     recordHistory();
     const removedIds = MKNexus.Boundaries.remove(boundaryId);
@@ -288,7 +321,7 @@ MKNexus.GISEditor = (function () {
       const distance = Math.hypot(point.x - (start.x + ratio * dx), point.y - (start.y + ratio * dy));
       if (distance < bestDistance) { bestDistance = distance; bestIndex = index + 1; }
     });
-    recordHistory();
+    recordDraft();
     draftCoords.splice(bestIndex, 0, screenToLngLat(e));
     selectedVertexIndex = bestIndex;
     MKNexus.Layers.setDraft(map, draftCoords);
@@ -296,7 +329,7 @@ MKNexus.GISEditor = (function () {
 
   function deleteVertex() {
     if (mode !== 'editing' || selectedVertexIndex == null || draftCoords.length <= 3) return;
-    recordHistory();
+    recordDraft();
     draftCoords.splice(selectedVertexIndex, 1);
     selectedVertexIndex = Math.min(selectedVertexIndex, draftCoords.length - 1);
     MKNexus.Layers.setDraft(map, draftCoords);
@@ -397,6 +430,7 @@ MKNexus.GISEditor = (function () {
         if (mode === 'editing') finishEditing();
       }
       if (e.key === 'Backspace' && mode === 'drawing' && draftCoords.length) {
+        recordDraft();
         draftCoords.pop();
         MKNexus.Layers.setDraft(map, draftCoords);
       }
@@ -411,5 +445,5 @@ MKNexus.GISEditor = (function () {
   // live; this module already owns that reference.
   function setDraftLineOpacity(value) { MKNexus.Layers.setDraftLineOpacity(map, value); }
 
-  return { init, startDrawing, startEditing, cancelCurrent, finishDrawing, finishEditing, deleteBoundary, duplicateBoundary, insertVertex, deleteVertex, undo, redo, toggleEditMode, selectBoundary, selectEntity, setDraftLineOpacity, getMode: () => mode, isEditMode: () => editMode };
+  return { init, save, startDrawing, startEditing, cancelCurrent, finishDrawing, finishEditing, deleteBoundary, duplicateBoundary, insertVertex, deleteVertex, undo, redo, toggleEditMode, selectBoundary, selectEntity, setDraftLineOpacity, getMode: () => mode, isEditMode: () => editMode };
 })();

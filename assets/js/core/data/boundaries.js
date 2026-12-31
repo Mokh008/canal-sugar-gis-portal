@@ -28,12 +28,24 @@ MKNexus.Boundaries = (function () {
 
   let store = loadAll();
 
-  function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); }
+  function persist() {
+    MKNexus.KPI?.invalidate(); // totals follow the hierarchy, which may have just changed
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (error) { console.warn('[MK Nexus] Boundary cache not saved', error); }
+  }
+
+  function parseMaybeJson(value) {
+    if (typeof value !== 'string') return value || null;
+    try { return JSON.parse(value); } catch { return null; }
+  }
 
   function unwrapRows(data) {
     if (Array.isArray(data)) return data;
     if (Array.isArray(data?.items)) return data.items;
     if (Array.isArray(data?.rows)) return data.rows;
+    // getPolygon answers { versionCount, active } — the saved row sits under
+    // `active`. Without this line a polygon saved on the server was never
+    // read back, and every browser kept drawing its own local copy.
+    if (data && 'active' in data) return data.active ? [data.active] : [];
     if (data?.geometry || data?.Polygon || data?.polygon) return [data];
     if (Array.isArray(data?.features)) return data.features.map((feature) => ({
       id: feature.id || feature.properties?.id || feature.properties?.BoundaryID,
@@ -63,10 +75,10 @@ MKNexus.Boundaries = (function () {
     if (!row) return null;
     const type = typeForRow(row, typeHint);
     const id = firstValue(row, type === 'administration'
-      ? ['id', 'ID', 'AdministrationID', 'administrationId', 'BoundaryID', 'boundaryId']
+      ? ['id', 'ID', 'AdministrationID', 'administrationId', 'BoundaryID', 'boundaryId', 'EntityID', 'entityId']
       : type === 'district'
-        ? ['id', 'ID', 'DistrictID', 'districtId', 'BoundaryID', 'boundaryId']
-        : ['id', 'ID', 'GovernorateID', 'governorateId', 'BoundaryID', 'boundaryId']);
+        ? ['id', 'ID', 'DistrictID', 'districtId', 'BoundaryID', 'boundaryId', 'EntityID', 'entityId']
+        : ['id', 'ID', 'GovernorateID', 'governorateId', 'BoundaryID', 'boundaryId', 'EntityID', 'entityId']);
     if (!id) return null;
     const parentKeys = type === 'district'
       ? ['parentId', 'parentID', 'ParentID', 'AdministrationID', 'administrationId']
@@ -74,7 +86,8 @@ MKNexus.Boundaries = (function () {
         ? ['parentId', 'parentID', 'ParentID', 'GovernorateID', 'governorateId']
         : ['parentId', 'parentID', 'ParentID'];
     const parentId = firstValue(row, parentKeys) || null;
-    const geometry = row.geometry || row.Geometry || row.Polygon || row.polygon || null;
+    // Sheet cells hold geometry as a JSON *string*.
+    const geometry = parseMaybeJson(row.geometry || row.Geometry || row.Polygon || row.polygon);
     return {
       id: String(id),
       parentId: parentId ? String(parentId) : null,
@@ -82,17 +95,12 @@ MKNexus.Boundaries = (function () {
       name: String(firstValue(row, ['name', 'Name', 'NameEnglish', 'NameArabic', 'label', 'Label', 'GovernorateName', 'AdministrationName', 'DistrictName']) || 'Unnamed boundary'),
       geometry,
       metadata: { ...(row.metadata || {}), ...(row.properties || {}), color: firstValue(row, ['color', 'Color']) || row.metadata?.color || row.properties?.color || null },
-      center: row.center || row.Center || null,
+      center: parseMaybeJson(row.center || row.Center),
       area: firstValue(row, ['area', 'Area']) || null,
       version: firstValue(row, ['version', 'Version']) || 0,
       createdAt: row.createdAt || row.CreatedAt || new Date().toISOString(),
       updatedAt: row.updatedAt || row.UpdatedAt || new Date().toISOString(),
     };
-  }
-
-  function normalizeBoundary(row) {
-    const boundary = normalizeEntity(row);
-    return boundary?.geometry ? boundary : null;
   }
 
   async function getEntities(type, parentId = null) {
@@ -139,8 +147,7 @@ MKNexus.Boundaries = (function () {
   function seedGeometryFor(entity) {
     const seeded = MKNexus.BoundariesSeed?.[entity.id];
     if (!seeded) return null;
-    console.info(`[MK Nexus] Backend has no saved geometry for ${entity.id} yet — using the bundled fallback shape.`);
-    return { ...entity, ...seeded };
+    return { ...entity, ...seeded, fromSeed: true };
   }
 
   async function getEntityWithGeometry(entity) {
@@ -176,90 +183,116 @@ MKNexus.Boundaries = (function () {
     }
   }
 
-  async function hydrate() {
-    const requests = [
-      MKNexus.ApiClient.getGovernorates(),
-      MKNexus.ApiClient.getAdministrations(),
-      MKNexus.ApiClient.getDistricts(),
-      MKNexus.ApiClient.getZones(),
-    ];
-    const masterRequests = [
-      MKNexus.Boundaries.getEntities('governorate-group'),
-      MKNexus.Boundaries.getEntities('administration'),
-      MKNexus.Boundaries.getEntities('district'),
-    ];
-    const [results, masterResults] = await Promise.all([
-      Promise.allSettled(requests),
-      Promise.allSettled(masterRequests),
-    ]);
-    const allSettled = [...results, ...masterResults];
-    const rejected = allSettled.filter((result) => result.status === 'rejected');
-    // Every one of these was Promise.allSettled'd specifically so one bad
-    // request (e.g. getZones) doesn't block the others — but that also
-    // meant a *total* failure (all of them rejected — expired/missing
-    // session token, network down, wrong API URL) was completely silent:
-    // the map would just quietly keep showing whatever was already in
-    // localStorage (nothing, on a browser that's never loaded this app
-    // before) with no error anywhere. Surfacing it here is what makes
-    // "boundaries aren't showing" diagnosable from the browser console /
-    // a toast instead of looking identical to "there's just no data yet".
-    if (rejected.length && rejected.length === allSettled.length) {
-      const reasons = rejected.map((result) => result.reason?.message || String(result.reason));
-      console.error('[MK Nexus] Boundary hydration failed completely — every governorate/administration/district/zone request was rejected:', reasons);
-      MKNexus.Toast?.error(`Couldn't load map boundaries from the server: ${reasons[0] || 'unknown error'}`, { duration: 8000 });
-    } else if (rejected.length) {
-      console.warn('[MK Nexus] Boundary hydration partially failed:', rejected.map((result) => result.reason?.message || String(result.reason)));
-    }
-    const remote = results.flatMap((result) => result.status === 'fulfilled' ? unwrapRows(result.value) : []).map(normalizeBoundary).filter(Boolean);
-    const masters = masterResults.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+  /* ---- Loading -----------------------------------------------------------
+     hydrate() used to hold the whole map back until ~41 requests had come
+     home (the three master lists were each fetched twice, then one
+     getPolygon per boundary, two at a time). Now:
+       1. showCached() — whatever this browser already knows + the bundled
+          shapes, synchronously. The map paints from this straight away.
+       2. sync() — one getGeoBundle request (backend/mk-nexus-core/
+          geo-data.gs) refreshes names, shapes and KPIs in the background.
+          On a server that doesn't have that action yet it falls back to the
+          old per-entity actions, still in the background.
+     onChange fires whenever there is something new to draw. */
+  const NO_BUNDLE_KEY = 'mknexus_no_geo_bundle';
+
+  function showCached() {
+    let changed = false;
+    store.forEach((boundary) => {
+      if (boundary.geometry) return;
+      const seeded = MKNexus.BoundariesSeed?.[boundary.id];
+      if (!seeded) return;
+      Object.assign(boundary, seeded, { fromSeed: true });
+      changed = true;
+    });
+    if (changed) persist();
+    return store.some((boundary) => boundary.geometry);
+  }
+
+  function mergeMasters(masters) {
     const byId = new Map(store.map((boundary) => [boundary.id, boundary]));
     masters.forEach((entity) => {
       const existing = byId.get(entity.id);
       if (existing) Object.assign(existing, { name: entity.name, parentId: entity.parentId, type: entity.type, metadata: { ...existing.metadata, ...entity.metadata } });
-      else byId.set(entity.id, entity);
+      else byId.set(entity.id, { ...entity });
+      const target = byId.get(entity.id);
+      if (entity.geometry) applyServerGeometry(target, entity);
     });
-    remote.forEach((boundary) => byId.set(boundary.id, { ...byId.get(boundary.id), ...boundary, name: byId.get(boundary.id)?.name || boundary.name }));
-    if (masters.length || remote.length) replaceAll(Array.from(byId.values()));
-
-    // BUG FIX: getGovernorates/getAdministrations/getDistricts never
-    // include Geometry inline (confirmed live) — only the per-entity
-    // getPolygon action returns it. Every boundary drawn/edited before
-    // now only ever showed up on the map because this browser already had
-    // it cached in localStorage from an earlier session; a browser
-    // loading this app for the first time got zero boundary outlines no
-    // matter what's actually stored server-side. Backfilling here (once,
-    // for whatever the bulk fetch above left without geometry) is what
-    // makes a cold cache work at all.
-    const missingGeometry = getAll().filter((b) => !b.geometry && TYPES.includes(b.type) && b.type !== 'agricultural-zone');
-    if (missingGeometry.length) await backfillGeometry_(missingGeometry);
-
-    return getAll();
+    store = Array.from(byId.values());
+    persist();
+    showCached();
   }
 
-  // Limited concurrency instead of firing every getPolygon request at
-  // once — a cold cache can mean 30+ boundaries needing a backfill
-  // simultaneously, and Apps Script enforces a per-user concurrent
-  // execution quota that a full burst would trip. Lowered from 4 to 2
-  // (confirmed live: a cold Apps Script instance can be slow enough that
-  // 4-wide bursts on the very first hydrate() of a session timed out
-  // across the board — see the retry comment in getEntityWithGeometry) —
-  // 2-wide gives a cold instance a better chance to catch up between
-  // requests instead of piling more onto it.
-  async function backfillGeometry_(boundaries) {
-    const CONCURRENCY = 2;
-    let cursor = 0;
-    async function worker() {
-      while (cursor < boundaries.length) {
-        const boundary = boundaries[cursor++];
-        try {
-          const resolved = await getEntityWithGeometry(boundary);
-          if (resolved.geometry) upsertEntity(resolved);
-        } catch (error) {
-          console.warn(`[MK Nexus] Geometry backfill failed for ${boundary.id}: ${error.message}`);
-        }
+  // The server copy wins unless this browser holds a newer version that
+  // hasn't reached the server (version is bumped on every local save).
+  function applyServerGeometry(boundary, row) {
+    if (!boundary || !row?.geometry) return false;
+    const localIsNewer = boundary.geometry && !boundary.fromSeed && Number(boundary.version || 0) > Number(row.version || 0);
+    if (localIsNewer) return false;
+    Object.assign(boundary, { geometry: row.geometry, center: row.center || boundary.center, area: row.area || boundary.area, version: Number(row.version || 0), fromSeed: false });
+    return true;
+  }
+
+  function isUnknownAction(error) { return /unknown action/i.test(error?.message || ''); }
+
+  async function sync({ onChange } = {}) {
+    if (!sessionStorage.getItem(NO_BUNDLE_KEY)) {
+      try {
+        const data = await MKNexus.ApiClient.getGeoBundle();
+        mergeMasters([
+          ...(data.governorates || []).map((row) => normalizeEntity(row, 'governorate-group')),
+          ...(data.administrations || []).map((row) => normalizeEntity(row, 'administration')),
+          ...(data.districts || []).map((row) => normalizeEntity(row, 'district')),
+          ...(data.zones || []).map((row) => normalizeEntity(row, 'agricultural-zone')),
+        ].filter(Boolean));
+        (data.geometries || []).forEach((row) => {
+          applyServerGeometry(getById(String(row.EntityID)), {
+            geometry: parseMaybeJson(row.Geometry), center: parseMaybeJson(row.Center), area: row.Area, version: row.Version,
+          });
+        });
+        persist();
+        MKNexus.KPI.ingest(data.kpis || [], data.history || []);
+        onChange?.();
+        return { ok: true, bundle: true };
+      } catch (error) {
+        if (!isUnknownAction(error)) return { ok: false, error };
+        sessionStorage.setItem(NO_BUNDLE_KEY, '1');
       }
     }
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, boundaries.length) }, worker));
+    return syncLegacy({ onChange });
+  }
+
+  async function syncLegacy({ onChange }) {
+    const kpis = MKNexus.KPI.loadAllFromServer().then(() => onChange?.()).catch(() => {});
+    const results = await Promise.allSettled([
+      getEntities('governorate-group'), getEntities('administration'), getEntities('district'),
+      MKNexus.ApiClient.getZones().then((data) => unwrapRows(data).map((row) => normalizeEntity(row, 'agricultural-zone')).filter(Boolean)),
+    ]);
+    const rejected = results.filter((result) => result.status === 'rejected');
+    if (rejected.length === results.length) return { ok: false, error: rejected[0].reason };
+    if (rejected.length) console.warn('[MK Nexus] Boundary sync partially failed:', rejected.map((result) => result.reason?.message));
+    mergeMasters(results.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])));
+    onChange?.();
+    await kpis;
+
+    // Shapes nobody has confirmed against the server yet (missing, or drawn
+    // from the bundled copy). Runs after the map is already usable.
+    const unconfirmed = getAll().filter((b) => (!b.geometry || b.fromSeed) && b.type !== 'agricultural-zone');
+    let redraw = false;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < unconfirmed.length) {
+        const boundary = getById(unconfirmed[cursor++].id);
+        if (!boundary) continue;
+        const { geometry, ...bare } = boundary;
+        const resolved = await getEntityWithGeometry(bare);
+        if (resolved.geometry && !resolved.fromSeed && applyServerGeometry(boundary, resolved)) redraw = true;
+        else if (!boundary.geometry && resolved.geometry) { Object.assign(boundary, { geometry: resolved.geometry, center: resolved.center, fromSeed: true }); redraw = true; }
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    if (redraw) { persist(); onChange?.(); }
+    return { ok: true, bundle: false };
   }
 
   function featureFor(boundary) {
@@ -292,12 +325,13 @@ MKNexus.Boundaries = (function () {
     const token = sessionStorage.getItem(config.sessionStorageKey) || localStorage.getItem(config.sessionStorageKey);
     if (token) url.searchParams.set('token', token);
     if (entityId != null) url.searchParams.set('EntityID', String(entityId));
+    if (entityType) url.searchParams.set('EntityType', entityType);
     const body = {
       action,
       ...(token ? { token } : {}),
       ...(entityId != null ? { EntityID: String(entityId) } : {}),
       EntityType: entityType,
-      Geometry: JSON.stringify(geometry),
+      ...(geometry ? { Geometry: JSON.stringify(geometry) } : {}),
       Center: center,
       Area: area,
       Version: version,
@@ -319,7 +353,7 @@ MKNexus.Boundaries = (function () {
   // Every write here is optimistic: the local cache (and localStorage) is
   // already updated by the time this fires, so a failure here means local
   // state and the backend have silently diverged unless the user is told.
-  function sync(operation, label, payload, boundaryName) {
+  function push(operation, label, payload, boundaryName) {
     return operation(payload).catch((error) => {
       console.warn(`[MK Nexus] ${label} synchronization failed: ${error.message}`);
       MKNexus.Toast?.error(
@@ -349,7 +383,7 @@ MKNexus.Boundaries = (function () {
     };
     store.push(boundary);
     persist();
-    sync(MKNexus.ApiClient.createGeoJSON, 'createGeoJSON', { geojson: featureFor(boundary), boundary }, boundary.name).catch(() => {});
+    push(MKNexus.ApiClient.createGeoJSON, 'createGeoJSON', { geojson: featureFor(boundary), boundary }, boundary.name).catch(() => {});
     return boundary;
   }
 
@@ -358,7 +392,7 @@ MKNexus.Boundaries = (function () {
     if (!b) return null;
     Object.assign(b, patch, { updatedAt: new Date().toISOString() });
     persist();
-    sync(MKNexus.ApiClient.updateGeoJSON, 'updateGeoJSON', { id, geojson: featureFor(b), boundary: b }, b.name).catch(() => {});
+    push(MKNexus.ApiClient.updateGeoJSON, 'updateGeoJSON', { id, geojson: featureFor(b), boundary: b }, b.name).catch(() => {});
     return b;
   }
 
@@ -392,10 +426,10 @@ MKNexus.Boundaries = (function () {
   function updateGeometry(id, { entityType, geometry, center, area, version }) {
     const boundary = store.find((item) => item.id === String(id));
     if (!boundary) return null;
-    const next = { geometry, center, area, version, updatedAt: new Date().toISOString() };
+    const next = { geometry, center, area, version, fromSeed: false, updatedAt: new Date().toISOString() };
     Object.assign(boundary, next);
     persist();
-    sync(
+    push(
       // The backend only accepts updateGeoJSON once a GeoJSON row already
       // exists for this entity — confirmed live: it rejects with "No
       // existing geometry for <Type> "<ID>". Use createGeoJSON first."
@@ -450,9 +484,11 @@ MKNexus.Boundaries = (function () {
     // Captured before filtering — once removed from `store`, there's
     // nothing left to read a name from for the failure toast below.
     const removedNames = new Map(store.filter((b) => toRemove.has(b.id)).map((b) => [b.id, b.name]));
+    const removedTypes = new Map(store.filter((b) => toRemove.has(b.id)).map((b) => [b.id, b.type]));
     store = store.filter((b) => !toRemove.has(b.id));
     persist();
-    toRemove.forEach((removedId) => sync(MKNexus.ApiClient.deleteGeoJSON, 'deleteGeoJSON', { id: removedId }, removedNames.get(removedId)).catch(() => {}));
+    // Same "ID belongs in the URL" contract as create/update above.
+    toRemove.forEach((removedId) => push((payload) => postGeoJSON_('deleteGeoJSON', payload), 'deleteGeoJSON', { entityId: removedId, entityType: BACKEND_ENTITY_TYPE[removedTypes.get(removedId)] }, removedNames.get(removedId)).catch(() => {}));
     return Array.from(toRemove);
   }
 
@@ -468,6 +504,7 @@ MKNexus.Boundaries = (function () {
         type: 'Feature',
         id: b.id,
         properties: {
+          ...b.metadata,
           id: b.id,
           parentId: b.parentId,
           type: b.type,
@@ -475,12 +512,11 @@ MKNexus.Boundaries = (function () {
           label: b.metadata?.label || b.name,
           color: b.metadata?.color || null,
           icon: b.metadata?.icon || null,
-          ...b.metadata,
         },
         geometry: b.geometry,
       })),
     };
   }
 
-  return { create, update, updateGeometry, upsertEntity, remove, duplicate, replaceAll, hydrate, getEntities, getEntityWithGeometry, getAll, getById, getByType, getChildren, toFeatureCollection, TYPES };
+  return { create, update, updateGeometry, upsertEntity, remove, duplicate, replaceAll, showCached, sync, getEntities, getEntityWithGeometry, getAll, getById, getByType, getChildren, toFeatureCollection, BACKEND_ENTITY_TYPE, TYPES };
 })();

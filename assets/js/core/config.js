@@ -204,9 +204,11 @@ MKNexus.Config = (function () {
 
       fill: {
         color: 'rgba(120,255,210,0.14)',
-        opacity: 0.18,
-        hoverOpacity: 0.26,
-        selectedOpacity: 0.36,
+        // Strong enough to read the indicator colour, light enough to keep
+        // the satellite picture underneath.
+        opacity: 0.55,
+        hoverOpacity: 0.72,
+        selectedOpacity: 0.7,
       },
 
       // ---- Motion --------------------------------------------------

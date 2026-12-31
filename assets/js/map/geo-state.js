@@ -11,7 +11,7 @@ window.MKNexus = window.MKNexus || {};
    panel/numbers animate in" into one readable sequence instead of the
    scattered setTimeout calls this used to be spread across editor.js. */
 MKNexus.GeoState = (function () {
-  const listeners = { select: new Set(), settle: new Set(), hover: new Set(), clear: new Set() };
+  const listeners = { select: new Set(), settle: new Set(), drill: new Set(), hover: new Set(), clear: new Set() };
   let selectedId = null;
   let hoveredId = null;
   let sequenceId = 0;
@@ -21,17 +21,20 @@ MKNexus.GeoState = (function () {
   // appearing before or long after the move.
   const GLOW_DELAY_MS = 180;
 
-  // Drill-down: selecting a boundary doesn't just highlight it, it also
-  // narrows *which level renders at all* (see MKNexus.Layers' drill
-  // filters) — picking a governorate reveals only its administrations,
-  // picking one of those reveals only its districts, and picking a
-  // district (nothing deeper to drill into) isolates it from its sibling
-  // districts instead. Applied once the camera settles, so the reveal
-  // reads as "arriving" rather than snapping in in the middle of the fly-in.
+  // Drill-down: selecting a region opens it — its own sub-regions appear in
+  // its place. A region with nothing drawn under it stays on screen among its
+  // neighbours, highlighted (they dim), so the next one is one click away.
+  const CHILD_LEVEL = { 'governorate-group': 'administration', administration: 'district' };
   function nextDrillFor(boundary) {
-    if (boundary.type === 'governorate-group') return { level: 'administration', parentId: boundary.id, isolateId: null };
-    if (boundary.type === 'administration') return { level: 'district', parentId: boundary.id, isolateId: null };
-    return { level: 'district', parentId: boundary.parentId, isolateId: boundary.id };
+    const level = CHILD_LEVEL[boundary.type];
+    const canOpen = level && MKNexus.Boundaries.getChildren(boundary.id).some((child) => child.type === level && child.geometry);
+    if (canOpen) return { level, parentId: boundary.id };
+    return { level: boundary.type, parentId: boundary.parentId };
+  }
+
+  function applyDrill(map, next) {
+    MKNexus.Layers.setDrillState(map, next);
+    emit('drill', next);
   }
 
   function on(event, callback) {
@@ -90,7 +93,7 @@ MKNexus.GeoState = (function () {
 
     cameraSettled.then(() => {
       if (!isCurrent()) return;
-      MKNexus.Layers.setDrillState(map, nextDrillFor(boundary));
+      applyDrill(map, nextDrillFor(boundary));
       emit('settle', boundary);
     });
 
@@ -110,11 +113,20 @@ MKNexus.GeoState = (function () {
   // wherever they were (undo/redo and other paths call it without wanting
   // a surprise zoom-out), so only this resets to the top-level governorate
   // overview.
-  function goToOverview() {
+  function goToOverview({ moveCamera = true } = {}) {
     clearSelection();
     const map = MKNexus.MapEngine.getMap();
-    if (map) MKNexus.Layers.setDrillState(map, { level: 'governorate-group', parentId: null, isolateId: null });
+    if (!map) return;
+    applyDrill(map, { level: 'governorate-group', parentId: null });
+    if (moveCamera) MKNexus.Camera.overview();
   }
 
-  return { on, select, clearSelection, goToOverview, hover, clearHover, getSelectedId, getHoveredId };
+  // One level up: district -> its administration -> its governorate -> all.
+  function goUp() {
+    const current = selectedId ? MKNexus.Boundaries.getById(selectedId) : null;
+    if (current?.parentId && MKNexus.Boundaries.getById(current.parentId)) return MKNexus.GISEditor.selectBoundary(current.parentId);
+    return goToOverview();
+  }
+
+  return { on, select, clearSelection, goToOverview, goUp, hover, clearHover, getSelectedId, getHoveredId };
 })();

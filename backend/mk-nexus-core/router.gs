@@ -59,6 +59,10 @@ function getRouteTable_() {
     [CONFIG.ACTIONS.GET_AUDIT_LOG]: { fn: handleGetAuditLog_, roles: [CONFIG.ROLES.ADMIN] },
     [CONFIG.ACTIONS.GET_KPI_AGGREGATE]: { fn: handleGetKPIAggregate_, roles: [CONFIG.ROLES.ADMIN] },
 
+    // New — see geo-data.gs (Geo Intelligence).
+    [CONFIG.ACTIONS.GET_GEO_BUNDLE]: { fn: handleGetGeoBundle_, roles: [CONFIG.ROLES.ADMIN] },
+    [CONFIG.ACTIONS.SAVE_KPIS]: { fn: handleSaveKPIs_, roles: [CONFIG.ROLES.ADMIN] },
+
     // New — see directory.gs. "Who is on my team", worked out server-side
     // from the Org Chart for whoever is calling. Open to every
     // authenticated account (SUPERVISOR = lowest rank): what you get back

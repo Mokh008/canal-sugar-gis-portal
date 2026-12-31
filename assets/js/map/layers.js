@@ -96,8 +96,8 @@ MKNexus.Layers = (function () {
     // Casing and the (invisible) click/hover hit-target fill aren't
     // per-level layers — filter them the same way so hidden levels are
     // both invisible *and* unclickable, not just invisible.
-    ['mk-boundary-casing', 'mk-boundary-fill'].forEach((id) => { if (map.getLayer(id)) map.setFilter(id, drillFilterFor(drillState.level)); });
-    LEVELS.forEach((level) => { const id = `mk-label-${level.type}`; if (map.getLayer(id)) map.setFilter(id, drillFilterFor(level.type)); });
+    ['mk-boundary-casing', 'mk-boundary-fill', 'mk-boundary-3d'].forEach((id) => { if (map.getLayer(id)) map.setFilter(id, drillFilterFor(drillState.level)); });
+    if (map.getLayer('mk-boundary-context')) map.setFilter('mk-boundary-context', ['==', ['get', 'id'], drillState.parentId || '']);
   }
 
   // { level: 'governorate-group' | 'administration' | 'district', parentId, isolateId }
@@ -106,10 +106,88 @@ MKNexus.Layers = (function () {
     if (map) applyDrillFilters(map);
   }
 
-  function mapLabelFont() {
-    const raw = THEME.typography?.titleFont || 'Space Grotesk Semibold';
-    return raw.split(',')[0].trim().replace(/['"]/g, '');
+  // The boundaries currently on the map — what the ranking, the colours and
+  // the labels all describe.
+  function visibleBoundaries() {
+    return MKNexus.Boundaries.getAll().filter((boundary) => boundary.geometry && boundary.type === drillState.level
+      && (!drillState.isolateId || boundary.id === drillState.isolateId)
+      && (!drillState.parentId || boundary.parentId === drillState.parentId));
   }
+
+  // ---- Indicator colouring + 3D ------------------------------------------
+  // One hue per indicator, dark -> light = low -> high. Tare gets its own
+  // (amber) hue because there a high number is the bad one.
+  const RAMPS = { good: ['#14503f', '#2fa581', '#c4ffe9'], tare: ['#5a3a12', '#cf8426', '#ffe0a8'] };
+  const HEIGHT_TASK = 'extrusion-grow';
+  let threeD = false;
+
+  function mix(a, b, t) {
+    const from = hexToRgb(a); const to = hexToRgb(b);
+    return rgbToHex({ r: from.r + (to.r - from.r) * t, g: from.g + (to.g - from.g) * t, b: from.b + (to.b - from.b) * t });
+  }
+  function rampFor(metric) { return metric.lowerIsBetter ? RAMPS.tare : RAMPS.good; }
+  function rampColor(metric, t) {
+    const [low, mid, high] = rampFor(metric);
+    return t < 0.5 ? mix(low, mid, t * 2) : mix(mid, high, (t - 0.5) * 2);
+  }
+
+  // Under half the typical width of the visible regions, in metres.
+  function maxColumnHeight(list) {
+    const widths = list.map((boundary) => {
+      const { west, east, south, north } = MKNexus.Camera.boundsOf(boundary);
+      return Math.sqrt(Math.max((east - west) * 98000 * (north - south) * 111000, 1));
+    }).sort((a, b) => a - b);
+    return (widths[Math.floor(widths.length / 2)] || 10000) * 0.4;
+  }
+
+  // values: Map(id -> number|null). Returns the range, for the legend.
+  function setMetricPaint(map, metric, values) {
+    const list = visibleBoundaries();
+    const known = list.map((boundary) => values.get(boundary.id)).filter((value) => value != null);
+    const min = known.length ? Math.min(...known) : null;
+    const max = known.length ? Math.max(...known) : null;
+    if (!map?.getSource(SRC_BOUNDARIES)) return { min, max };
+    const top = maxColumnHeight(list);
+    const targets = [];
+    list.forEach((boundary) => {
+      const value = values.get(boundary.id);
+      const t = value == null ? null : max > min ? (value - min) / (max - min) : 0.6;
+      map.setFeatureState({ source: SRC_BOUNDARIES, id: boundary.id }, { heat: t == null ? null : rampColor(metric, t) });
+      targets.push({ id: boundary.id, height: value == null || !(max > 0) ? 0 : (value / max) * top });
+    });
+    growTo(map, targets);
+    return { min, max };
+  }
+
+  let currentHeights = new Map();
+  function growTo(map, targets) {
+    const from = currentHeights;
+    currentHeights = new Map(targets.map(({ id, height }) => [id, height]));
+    const apply = (t) => targets.forEach(({ id, height }) => {
+      const start = threeD ? from.get(id) || 0 : height;
+      map.setFeatureState({ source: SRC_BOUNDARIES, id }, { height: start + (height - start) * t });
+    });
+    MKNexus.AnimationTicker.unregister(HEIGHT_TASK);
+    if (!threeD || MKNexus.Utils.prefersReducedMotion()) { apply(1); return; }
+    const startedAt = performance.now();
+    MKNexus.AnimationTicker.register(HEIGHT_TASK, (now) => {
+      const p = Math.min((now - startedAt) / 900, 1);
+      apply(1 - Math.pow(1 - p, 3));
+      if (p >= 1) MKNexus.AnimationTicker.unregister(HEIGHT_TASK);
+    });
+  }
+
+  function set3D(map, active) {
+    threeD = active;
+    if (!map?.getLayer('mk-boundary-3d')) return;
+    map.setLayoutProperty('mk-boundary-3d', 'visibility', active ? 'visible' : 'none');
+    if (active) {
+      const targets = [...currentHeights].map(([id, height]) => ({ id, height }));
+      currentHeights = new Map();
+      growTo(map, targets);
+    }
+  }
+  function is3D() { return threeD; }
 
   // ---- Cinematic boundary rendering helpers -------------------------------
   // Hover/active states are baked into each layer's paint expression via
@@ -257,9 +335,12 @@ MKNexus.Layers = (function () {
 
   function ensureSources(map) {
     if (!map.getSource(SRC_BOUNDARIES)) {
-      // lineMetrics enables ['line-progress'] for the traveling-light sweep
+      // promoteId: our ids are text ('GOV001') and MapLibre drops text feature
+      // ids, which left every feature with no id at all — clicking or hovering
+      // a region on the map did nothing, and the active/dimmed styling below
+      // never applied. lineMetrics enables ['line-progress'] for the traveling-light sweep
       // layer below — a rendering capability flag, not a data change.
-      map.addSource(SRC_BOUNDARIES, { type: 'geojson', data: createStyledFeatureCollection(), lineMetrics: true });
+      map.addSource(SRC_BOUNDARIES, { type: 'geojson', data: createStyledFeatureCollection(), lineMetrics: true, promoteId: 'id' });
     }
     if (!map.getSource(SRC_DRAFT)) {
       map.addSource(SRC_DRAFT, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -278,7 +359,8 @@ MKNexus.Layers = (function () {
     map.addLayer({
       id: 'mk-boundary-fill', type: 'fill', source: SRC_BOUNDARIES,
       paint: withTransitions({
-        'fill-color': boundaryFillColor(),
+        // 'heat' = the colour of the chosen indicator (see setMetricPaint).
+        'fill-color': ['to-color', ['feature-state', 'heat'], boundaryFillColor()],
         'fill-opacity': withDim([
           'case',
           ['boolean', ['feature-state', 'active'], false], activeFillOpacity(),
@@ -286,6 +368,33 @@ MKNexus.Layers = (function () {
           baseFillOpacity(),
         ], MAP_THEME.dimFactor?.fill),
       }, ['fill-opacity']),
+    });
+  }
+
+  // 3D columns: height = the chosen indicator, zero-based, so twice as tall
+  // really is twice as much.
+  function addExtrusionLayer(map) {
+    if (map.getLayer('mk-boundary-3d')) return;
+    map.addLayer({
+      id: 'mk-boundary-3d', type: 'fill-extrusion', source: SRC_BOUNDARIES,
+      layout: { visibility: 'none' },
+      paint: {
+        'fill-extrusion-color': ['to-color', ['feature-state', 'heat'], '#24483d'],
+        'fill-extrusion-height': ['number', ['feature-state', 'height'], 0],
+        'fill-extrusion-opacity': 0.86,
+        'fill-extrusion-vertical-gradient': true,
+      },
+    });
+  }
+
+  // The region being looked inside of, kept as a thin outline for context.
+  function addContextLayer(map) {
+    if (map.getLayer('mk-boundary-context')) return;
+    map.addLayer({
+      id: 'mk-boundary-context', type: 'line', source: SRC_BOUNDARIES,
+      filter: ['==', ['get', 'id'], ''],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [3, 2] },
     });
   }
 
@@ -447,58 +556,6 @@ MKNexus.Layers = (function () {
     });
   }
 
-  // Builds the two-branch (active / not) text-size case expression from
-  // MAP_THEME.levels, so label sizing per level lives entirely in config.
-  function labelSizeExpression(sizeKey, fallback) {
-    const branches = LEVELS.flatMap((level) => [['==', ['get', 'type'], level.type], level.label?.[sizeKey] ?? fallback]);
-    return ['case', ...branches, fallback];
-  }
-
-  function addLabelLayers(map) {
-    const types = [...LEVELS.map((level) => level.type), 'agricultural-zone'];
-    types.forEach((type) => {
-      const id = `mk-label-${type}`;
-      if (map.getLayer(id)) return;
-      map.addLayer({
-        id, type: 'symbol', source: SRC_BOUNDARIES,
-        minzoom: 0, maxzoom: 24,
-        filter: ['==', ['get', 'type'], type],
-        layout: {
-          'text-field': ['get', 'label'],
-          'text-font': [mapLabelFont(), 'Arial Unicode MS Bold', 'sans-serif'],
-          // text-size is a *layout* property — MapLibre doesn't allow
-          // feature-state there at all (paint-only), unlike text-color/
-          // halo below, so the active boundary's name reads bigger purely
-          // via LEVELS' own baseSize per type; the "unmistakably selected"
-          // emphasis comes entirely from the paint properties below
-          // instead (brighter color, thicker/tighter halo, full opacity).
-          'text-size': labelSizeExpression('baseSize', 10),
-          'text-max-width': 12,
-          'text-letter-spacing': 0.06,
-          'text-anchor': 'center',
-          'text-allow-overlap': true,
-          'text-ignore-placement': true,
-          'text-padding': 8,
-        },
-        paint: {
-          'text-color': ['case', ['boolean', ['feature-state', 'active'], false], '#ffffff', 'rgba(255, 255, 255, 0.76)'],
-          'text-halo-color': ['case', ['boolean', ['feature-state', 'active'], false], 'rgba(34, 197, 94, 0.45)', 'rgba(1, 6, 5, 0.92)'],
-          'text-halo-width': ['case', ['boolean', ['feature-state', 'active'], false], 3, 1.8],
-          'text-halo-blur': ['case', ['boolean', ['feature-state', 'active'], false], 2.2, 0.8],
-          // Label opacity by state — see MAP_THEME.labelOpacity (config.js).
-          // Even the "dimmed" state stays clearly readable so labels never
-          // blend into the imagery.
-          'text-opacity': ['case',
-            ['boolean', ['feature-state', 'active'], false], MAP_THEME.labelOpacity?.active ?? 1,
-            ['boolean', ['feature-state', 'dimmed'], false], MAP_THEME.labelOpacity?.dimmed ?? 0.62,
-            MAP_THEME.labelOpacity?.base ?? 0.94,
-          ],
-          'text-opacity-transition': { duration: 420, delay: 0 },
-        },
-      });
-    });
-  }
-
   function addDraftLayers(map) {
     if (!map.getLayer('mk-draft-fill')) {
       map.addLayer({ id: 'mk-draft-fill', type: 'fill', source: SRC_DRAFT, paint: { 'fill-color': '#52c99b', 'fill-opacity': 0.24 } });
@@ -528,11 +585,8 @@ MKNexus.Layers = (function () {
     LEVELS.forEach((level) => buildLevelLayers(map, level));
     addSelectionGlowLayer(map);
     addSweepLayer(map);
-    // Ambient breathing on every level that opts in (level.breathe) —
-    // subtle, throttled well below frame rate so it stays cheap on large
-    // boundary datasets. No-ops if nothing opts in.
-    MKNexus.MapAnimation?.startBoundaryBreath?.(map);
-    addLabelLayers(map);
+    addExtrusionLayer(map);
+    addContextLayer(map);
     addDraftLayers(map);
     // First paint: only governorates visible (drillState's default) — every
     // administration/district layer just got created with its plain
@@ -621,22 +675,20 @@ MKNexus.Layers = (function () {
     });
   }
 
+  let hoveredId = null;
   function setHover(map, boundaryId) {
-    MKNexus.Boundaries.getAll().forEach((b) => {
-      map.setFeatureState({ source: SRC_BOUNDARIES, id: b.id }, { hover: b.id === boundaryId, visible: true });
-    });
+    if (hoveredId === boundaryId) return;
+    if (hoveredId != null) map.setFeatureState({ source: SRC_BOUNDARIES, id: hoveredId }, { hover: false });
+    hoveredId = boundaryId;
+    if (boundaryId != null) map.setFeatureState({ source: SRC_BOUNDARIES, id: boundaryId }, { hover: true });
   }
 
-  function clearHover(map) {
-    MKNexus.Boundaries.getAll().forEach((b) => {
-      map.setFeatureState({ source: SRC_BOUNDARIES, id: b.id }, { hover: false, visible: true });
-    });
-  }
+  function clearHover(map) { setHover(map, null); }
 
   return {
     ensureSources, ensureLayers, refreshBoundaries, setDraft, setVertexHover, setVertexDragging, clearDraft,
     setActive, clearActive, setHover, clearHover, setBoundaryLineOpacity, setDraftLineOpacity, getBoundaryLineOpacity,
-    setDrillState,
+    setDrillState, getDrillState: () => drillState, visibleBoundaries, setMetricPaint, rampFor, set3D, is3D,
     SRC_BOUNDARIES, SRC_DRAFT, SRC_VERTICES,
   };
 })();

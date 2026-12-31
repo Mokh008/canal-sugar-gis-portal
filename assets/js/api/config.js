@@ -2,7 +2,8 @@ window.MKNexus = window.MKNexus || {};
 
 /* Single source of truth for the deployed Apps Script API and its router. */
 MKNexus.ApiConfig = Object.freeze({
-  // Redeployed again (new deployment, hence the URL change) with
+  // Redeployed (new deployment, hence the URL change) with geo-data.gs —
+  // getGeoBundle and saveKPIs for Geo Intelligence. Before that: redeployed with
   // directory.gs's getMyScope `managers` list — the sector of administration
   // managers / sector heads, for the Rent/Expenses report sector filter.
   // Before that: family-phones.gs — the Operations module's Family-phones
@@ -11,11 +12,14 @@ MKNexus.ApiConfig = Object.freeze({
   // see backend/mk-nexus-core/org-structure.gs, directory.gs and
   // modules/org-chart.js). See backend/mk-nexus-core/README.md for the
   // full change log.
-  baseUrl: 'https://script.google.com/macros/s/AKfycbzCfQ5ENOSk4CU2j3wk6MXtkqTDPAq1Xf1AVfLQcH2VVLU7htvqBSpu9x0PspfmP0fbtQ/exec',
+  baseUrl: 'https://script.google.com/macros/s/AKfycbzLGEN0Y9rHskacNzljJif50A6AeGZcaD0MtBIdMhOP3bN2qPJ2Yn5_Qo6CMYf46KXWVA/exec',
   actions: Object.freeze([
     'login', 'validateSession', 'logout',
     'getGovernorates', 'getAdministrations', 'getDistricts', 'getZones', 'getPolygon',
-    'getKPIs', 'getKPIAggregate', 'getPresentation', 'getSettings', 'getUsers', 'getAuditLog',
+    'getKPIs', 'getKPIAggregate',
+    // Geo Intelligence — see backend/mk-nexus-core/geo-data.gs.
+    'getGeoBundle', 'saveKPIs',
+    'getPresentation', 'getSettings', 'getUsers', 'getAuditLog',
     'getMyScope',
     'getOrgStructure', 'assignOrgMember', 'unassignOrgMember',
     'createOrgSector', 'updateOrgSector', 'deleteOrgSector',
@@ -34,7 +38,7 @@ MKNexus.ApiConfig = Object.freeze({
     'getMyFamilyPhones', 'addFamilyPhones', 'deleteFamilyPhone', 'getFamilyPhonesReport',
   ]),
   postActions: Object.freeze([
-    'login',
+    'login', 'saveKPIs',
     'assignOrgMember', 'unassignOrgMember',
     'createOrgSector', 'updateOrgSector', 'deleteOrgSector',
     'createOrgAdministration', 'updateOrgAdministration', 'deleteOrgAdministration',

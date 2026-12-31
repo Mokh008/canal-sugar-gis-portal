@@ -6,14 +6,16 @@ window.MKNexus = window.MKNexus || {};
    at low zoom and MapLibre blends it into flat Mercator automatically as
    the camera zooms in — every boundary layer/expression in layers.js works
    completely unchanged regardless of which one is currently rendering.
-   Background is transparent so the CSS backdrop (geo-module.css) shows
-   through the canvas; boundary layers are added by layers.js on load. */
+   Boundary layers are added by layers.js as soon as the style is ready.
+
+   Cost control: the map draws only when something actually changes. Terrain
+   is off until the Relief button asks for it, and the canvas is capped at
+   1.5x pixel density (a 4K/retina screen otherwise paints 4x the pixels). */
 MKNexus.MapEngine = (function () {
   let map = null;
 
   const STYLE = {
     version: 8,
-    glyphs: 'https://fonts.openmaptiles.org/{fontstack}/{range}.pbf',
     projection: { type: 'globe' },
     sources: {
       'mk-satellite': {
@@ -31,8 +33,8 @@ MKNexus.MapEngine = (function () {
       },
     },
     layers: [
-      { id: 'mk-bg', type: 'background', paint: { 'background-color': 'rgba(0,0,0,0)' } },
-      { id: 'mk-satellite-layer', type: 'raster', source: 'mk-satellite', paint: { 'raster-opacity': 0.82, 'raster-saturation': -0.35, 'raster-contrast': 0.08, 'raster-brightness-max': 0.72 } },
+      { id: 'mk-bg', type: 'background', paint: { 'background-color': '#06170f' } },
+      { id: 'mk-satellite-layer', type: 'raster', source: 'mk-satellite', paint: { 'raster-saturation': -0.22, 'raster-contrast': 0.12, 'raster-brightness-max': 0.78, 'raster-fade-duration': 150 } },
     ],
   };
 
@@ -63,62 +65,43 @@ MKNexus.MapEngine = (function () {
       touchZoomRotate: true,
       maxPitch: 75,
       maxZoom: 19,
+      renderWorldCopies: false,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+      canvasContextAttributes: { preserveDrawingBuffer: false, antialias: true },
     });
 
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left');
-    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    map.addControl(new maplibregl.NavigationControl({ showZoom: false, visualizePitch: true }), 'top-right');
 
-    map.on('load', () => {
-      // A wide fog range plus a touch of horizon blend and a faint
-      // starfield is what actually paints the globe's atmosphere/edge glow
-      // — this is the single biggest lever for "looks like Earth from
-      // orbit" versus "looks like a flat map with a vignette".
-      map.setFog?.({
-        range: [0.6, 10],
-        color: 'rgba(7, 31, 27, 0.28)',
-        'high-color': '#0a2b24',
-        'space-color': '#020d0c',
-        'horizon-blend': 0.16,
-        'star-intensity': 0.15,
+    // 'style.load', not 'load': 'load' waits for every satellite tile of the
+    // opening view, and the boundaries don't need any of them.
+    map.once('style.load', () => {
+      // The atmosphere around the globe. (This used to call map.setFog — a
+      // Mapbox-only method MapLibre doesn't have, so it never drew anything.)
+      map.setSky?.({
+        'sky-color': '#0b2b3a',
+        'horizon-color': '#7fd6bd',
+        'fog-color': '#0a2b24',
+        'sky-horizon-blend': 0.6,
+        'horizon-fog-blend': 0.5,
+        'fog-ground-blend': 0.85,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 0.9, 8, 0],
       });
-
-      const settle = () => {
-        // Terrain exaggeration is only meaningfully visible once the
-        // camera has blended into the Mercator range anyway (zoomed into
-        // a boundary) — enabling it only here, after the establishing
-        // shot has already settled at company zoom, sidesteps any globe +
-        // exaggerated-terrain interplay at very low (globe-visible) zoom.
-        try {
-          map.setTerrain({ source: 'mk-terrain', exaggeration: 1.15 });
-        } catch (error) {
-          console.warn('[MK Nexus] Terrain unavailable, continuing without it', error);
-        }
-        MKNexus.Camera.startIdleDrift();
-        onLoad?.(map);
-      };
-
-      if (!showEstablishingShot) {
-        settle();
-        return;
-      }
-
-      // The establishing shot itself: ease up from the full-globe opening
-      // zoom to the default company view. One continuous, cubic-eased
-      // climb reads as "the Earth resolving into our region" rather than a
-      // camera trick — no wind-up/rotate needed here since there's nowhere
-      // to arrive *from* yet.
-      map.once('moveend', settle);
-      map.easeTo({
-        zoom: defaults.zoomLevels.company,
-        pitch: 0,
-        duration: 2600,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-      });
+      onLoad?.(map);
+      if (showEstablishingShot) MKNexus.Camera.overview({ duration: 2400 });
+      else MKNexus.Camera.overview({ duration: 0 });
     });
     return map;
   }
 
+  // Relief: real ground elevation. Off by default — the Nile valley is flat
+  // and it is by far the most expensive thing the map can draw.
+  function setRelief(active) {
+    if (!map) return;
+    try { map.setTerrain(active ? { source: 'mk-terrain', exaggeration: 1.6 } : null); } catch (error) { console.warn('[MK Nexus] Terrain unavailable', error); }
+  }
+
   function getMap() { return map; }
 
-  return { init, getMap };
+  return { init, getMap, setRelief };
 })();

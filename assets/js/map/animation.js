@@ -12,7 +12,7 @@ MKNexus.MapAnimation = (function () {
     const obj = { value: 0 };
     gsap.to(obj, {
       value: to, duration: Math.max(0.55, Math.min(0.7, duration)), ease: 'power3.out',
-      onUpdate: () => { el.textContent = `${obj.value.toFixed(decimals)}${suffix}`; },
+      onUpdate: () => { el.textContent = `${MKNexus.KPI.format(obj.value, decimals)}${suffix}`; },
     });
   }
 
@@ -31,6 +31,19 @@ MKNexus.MapAnimation = (function () {
   function aliveGlowScale(boundaryType) {
     const level = (MAP_THEME.levels || []).find((entry) => entry.type === boundaryType);
     return level?.aliveGlowScale ?? 1;
+  }
+
+  // Every one of these effects forces the whole map (satellite included) to
+  // repaint for as long as it runs. Outside presentation mode they play once
+  // and stop, so a map nobody is touching costs nothing.
+  let ambient = false;
+  const SELECTION_MS = 2600;
+  const isOver = (startTime, now) => !ambient && now - startTime > SELECTION_MS;
+
+  function setAmbient(active, map) {
+    ambient = active;
+    if (active) startBoundaryBreath(map);
+    else MKNexus.AnimationTicker.unregister(BREATHE_TASK);
   }
 
   const PULSE_TASK = 'selection-pulse';
@@ -62,6 +75,7 @@ MKNexus.MapAnimation = (function () {
     // ~30fps ceiling — this is a slow cosmetic sine wave, not motion that
     // benefits from a full 60fps paint pass.
     MKNexus.AnimationTicker.register(PULSE_TASK, (now) => {
+      if (isOver(startTime, now)) { stopBoundaryPulse(); return; }
       const progress = (Math.sin(((now - startTime) / period) * Math.PI * 2) + 1) / 2;
       const lineOpacity = MKNexus.Layers?.getBoundaryLineOpacity?.() ?? 1;
       map.setPaintProperty('mk-boundary-glow', 'line-opacity', ['case', isActive, (baseOpacity + progress * opacityAmp) * (0.7 + scale * 0.3) * lineOpacity, 0]);
@@ -104,6 +118,11 @@ MKNexus.MapAnimation = (function () {
     const duration = (sweepCfg.periodMs ?? 5400) * ANIMATION_SPEED;
     const color = PALETTE.accentCore || '#cefeee';
     MKNexus.AnimationTicker.register(SWEEP_TASK, (now) => {
+      if (isOver(startTime, now)) {
+        stopBoundarySweep();
+        try { map.setPaintProperty('mk-boundary-sweep', 'line-gradient', sweepGradientStops(0.5, 'rgba(0,0,0,0)')); } catch (error) { /* cosmetic-only layer */ }
+        return;
+      }
       const t = ((now - startTime) % duration) / duration;
       const center = 0.5 + 0.34 * Math.sin(t * Math.PI * 2);
       try {
@@ -140,5 +159,5 @@ MKNexus.MapAnimation = (function () {
     }, { intervalMs: 90 }); // ~11fps ceiling — a multi-second wave doesn't need 60fps
   }
 
-  return { countUp, pulseGlow, startBoundaryBreath, sweepActiveBoundary, stopBoundarySweep };
+  return { countUp, setAmbient, pulseGlow, startBoundaryBreath, sweepActiveBoundary, stopBoundaryPulse, stopBoundarySweep };
 })();

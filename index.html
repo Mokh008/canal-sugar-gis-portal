@@ -24,8 +24,8 @@
   <link rel="stylesheet" href="assets/css/tokens.css?v=5">
   <link rel="stylesheet" href="assets/css/background.css">
   <link rel="stylesheet" href="assets/css/shell.css?v=6">
-  <link rel="stylesheet" href="assets/css/geo-module.css?v=12">
-  <link rel="stylesheet" href="assets/css/geo-experience.css?v=16">
+  <link rel="stylesheet" href="assets/css/geo-module.css?v=13">
+  <link rel="stylesheet" href="assets/css/geo-experience.css?v=17">
   <link rel="stylesheet" href="assets/css/style.css?v=5">
   <link rel="stylesheet" href="assets/css/login.css?v=2">
   <!-- AG Grid: the tables in Rent and Expenses (core/ui/data-grid.js) -->
@@ -353,9 +353,9 @@
 
 
 <!-- Config / Router / Shell -->
-  <script src="assets/js/api/config.js?v=20"></script>
+  <script src="assets/js/api/config.js?v=22"></script>
   <script src="assets/js/api/client.js?v=6"></script>
-  <script src="assets/js/core/config.js?v=10"></script>
+  <script src="assets/js/core/config.js?v=11"></script>
   <script src="assets/js/core/utils.js?v=3"></script>
   <!-- Access: role-based module visibility + report scoping (Layer 1/2 of
        the Roles matrix) — must load before router.js/sidebar.js and
@@ -368,23 +368,25 @@
        needs MKNexus.ApiClient (loaded above) and MKNexus.Access. -->
   <script src="assets/js/core/data/team-directory.js?v=5"></script>
   <script src="assets/js/core/data/boundaries-seed.js?v=1"></script>
-  <script src="assets/js/core/data/boundaries.js?v=13"></script>
-  <script src="assets/js/core/data/kpi-store.js?v=5"></script>
+  <script src="assets/js/core/data/boundaries.js?v=14"></script>
+  <script src="assets/js/core/data/kpi-store.js?v=6"></script>
   <script src="assets/js/core/ui/sidebar.js?v=4"></script>
   <script src="assets/js/core/ui/header.js?v=6"></script>
   <script src="assets/js/core/ui/login.js?v=7"></script>
 
   <!-- Geo Intelligence / Map Engine — MapLibre GL JS v5 (Globe projection) -->
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
-  <script src="assets/js/map/map.js?v=8"></script>
-  <script src="assets/js/map/animation-ticker.js?v=1"></script>
-  <script src="assets/js/map/geo-state.js?v=2"></script>
-  <script src="assets/js/map/camera.js?v=6"></script>
-  <script src="assets/js/map/layers.js?v=12"></script>
-  <script src="assets/js/map/animation.js?v=7"></script>
-  <script src="assets/js/core/ui/gis-editor-ui.js?v=9"></script>
-  <script src="assets/js/map/editor.js?v=8"></script>
-  <script src="assets/js/map/geo-module.js?v=15"></script>
+  <script src="assets/js/map/map.js?v=9"></script>
+  <script src="assets/js/map/animation-ticker.js?v=2"></script>
+  <script src="assets/js/map/geo-state.js?v=3"></script>
+  <script src="assets/js/map/camera.js?v=7"></script>
+  <script src="assets/js/map/layers.js?v=13"></script>
+  <script src="assets/js/map/animation.js?v=8"></script>
+  <script src="assets/js/core/ui/gis-editor-ui.js?v=10"></script>
+  <script src="assets/js/map/editor.js?v=9"></script>
+  <script src="assets/js/map/geo-labels.js?v=1"></script>
+  <script src="assets/js/modules/geo-data-center.js?v=1"></script>
+  <script src="assets/js/map/geo-module.js?v=16"></script>
 
   <!-- Rent module — talks to its own two pre-existing Apps Script backends
        (api/rent-config.js), independent of the Geo Intelligence backend.

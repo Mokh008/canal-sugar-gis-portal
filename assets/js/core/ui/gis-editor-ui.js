@@ -62,7 +62,7 @@ MKNexus.GISEditorUI = (function () {
     rootEl.querySelector('[data-action="redo"]').addEventListener('click', () => MKNexus.GISEditor.redo());
     rootEl.querySelector('[data-action="insert-vertex"]').addEventListener('click', () => setToolbarMode('editing', 'Select a polygon, then click its edge to insert a vertex.'));
     rootEl.querySelector('[data-action="delete-vertex"]').addEventListener('click', () => MKNexus.GISEditor.deleteVertex());
-    rootEl.querySelector('[data-action="save"]').addEventListener('click', () => MKNexus.GISEditor.finishEditing());
+    rootEl.querySelector('[data-action="save"]').addEventListener('click', () => MKNexus.GISEditor.save());
     rootEl.querySelector('[data-action="cancel"]').addEventListener('click', () => MKNexus.GISEditor.cancelCurrent());
     buildModal();
     refreshList();
@@ -360,22 +360,25 @@ MKNexus.GISEditorUI = (function () {
     document.getElementById('gisEditorCount').textContent = String(boundaries.length);
     listEl.innerHTML = boundaries.map((boundary) => `<li class="gis-editor__item" data-id="${esc(boundary.id)}">
       <div class="gis-editor__item-main"><span class="gis-editor__item-dot" style="background:${safeColor(boundary.metadata?.color) || 'var(--accent)'}"></span><span class="gis-editor__item-name">${esc(boundary.name)}</span><span class="gis-editor__item-type"><i class="fa-solid ${boundary.type === 'governorate-group' ? 'fa-layer-group' : boundary.type === 'administration' ? 'fa-sitemap' : 'fa-draw-polygon'}"></i>${esc(typeLabel(boundary.type))}</span></div>
-      <div class="gis-editor__item-kpi" data-kpi="${esc(boundary.id)}">Loading KPI...</div>
+      <div class="gis-editor__item-kpi" data-kpi="${esc(boundary.id)}"></div>
       <div class="gis-editor__item-actions"><button class="gis-editor__item-btn" data-edit="${esc(boundary.id)}" type="button" aria-label="Edit"><i class="fa-solid fa-pen"></i></button><button class="gis-editor__item-btn gis-editor__item-btn--danger" data-delete="${esc(boundary.id)}" type="button" aria-label="Delete"><i class="fa-solid fa-trash"></i></button></div>
     </li>`).join('') || '<li class="gis-editor__empty type-body-sm">No backend boundaries loaded.</li>';
     listEl.querySelectorAll('[data-id]').forEach((item) => item.addEventListener('click', (event) => { if (!event.target.closest('[data-edit],[data-delete]')) MKNexus.GISEditor.selectBoundary(item.dataset.id); }));
     listEl.querySelectorAll('[data-edit]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); MKNexus.GISEditor.startEditing(button.dataset.edit); }));
     listEl.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); const boundary = MKNexus.Boundaries.getById(button.dataset.delete); if (boundary && confirm(`Delete "${boundary.name}"? Child boundaries will be removed too.`)) MKNexus.GISEditor.deleteBoundary(button.dataset.delete); }));
-    boundaries.forEach((boundary) => loadCardKpi(boundary));
+    boundaries.forEach(showCardKpi);
+    setSelected(MKNexus.GeoState.getSelectedId());
   }
 
-  async function loadCardKpi(boundary) {
-    const card = document.querySelector(`[data-kpi="${boundary.id}"]`);
+  // KPIs are already in memory (kpi-store.js) — this used to be one server
+  // request per boundary, every time the list was drawn.
+  function showCardKpi(boundary) {
+    const card = document.querySelector(`[data-kpi="${CSS.escape(boundary.id)}"]`);
     if (!card) return;
-    const kpi = await MKNexus.KPI.getForBoundaryAsync(boundary.id);
-    if (!kpi) { card.textContent = 'KPI unavailable'; return; }
+    const kpi = MKNexus.KPI.getForBoundary(boundary.id);
+    if (!kpi) { card.textContent = 'No data yet'; return; }
     const sugar = kpi.sugarPercent == null ? '—' : `${Number(kpi.sugarPercent).toFixed(2)}%`;
-    const tons = kpi.beetTons == null ? '—' : `${Number(kpi.beetTons).toLocaleString('en-US')} t`;
+    const tons = kpi.beetTons == null ? '—' : `${MKNexus.KPI.format(kpi.beetTons)} t`;
     card.textContent = `Sugar ${sugar}  •  ${tons}`;
   }
 

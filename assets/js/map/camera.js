@@ -49,15 +49,60 @@ MKNexus.Camera = (function () {
     return api;
   }
 
-  // Per-level cinematic tuning — a Governorate flight reads wide and
-  // deliberate, a District/Area flight tight and quick, so the *motion*
-  // itself reinforces the same hierarchy the border styling already does.
-  const LEVEL_PROFILE = {
-    'governorate-group': { windUpMs: 450, flyMs: 1500, backOff: 1.35 },
-    administration: { windUpMs: 380, flyMs: 1150, backOff: 1.2 },
-    district: { windUpMs: 300, flyMs: 850, backOff: 1.08 },
-  };
-  const DEFAULT_PROFILE = LEVEL_PROFILE.administration;
+  // Per-level flight time — a Governorate reads wide and deliberate, a
+  // District tight and quick.
+  const FLY_MS = { 'governorate-group': 1200, administration: 1000, district: 850 };
+
+  function ringsOf(geometry) {
+    if (!geometry) return [];
+    return geometry.type === 'MultiPolygon' ? geometry.coordinates.map((polygon) => polygon[0]) : [geometry.coordinates[0]];
+  }
+
+  function boundsOf(...boundaries) {
+    const box = { west: 180, south: 90, east: -180, north: -90 };
+    boundaries.forEach((boundary) => ringsOf(boundary.geometry).forEach((ring) => ring.forEach(([lng, lat]) => {
+      box.west = Math.min(box.west, lng); box.east = Math.max(box.east, lng);
+      box.south = Math.min(box.south, lat); box.north = Math.max(box.north, lat);
+    })));
+    return box;
+  }
+
+  // Room the floating panels take, so a region lands in the part of the map
+  // people can actually see instead of behind the KPI deck.
+  function viewPadding(map) {
+    const box = map.getContainer().getBoundingClientRect();
+    if (box.width <= 900) return { top: 40, bottom: Math.round(box.height * 0.57), left: 24, right: 24 };
+    const edge = (selector, side) => {
+      const rect = map.getContainer().parentElement?.querySelector(selector)?.getBoundingClientRect();
+      if (!rect?.width) return 0;
+      return side === 'left' ? rect.right - box.left : box.right - rect.left;
+    };
+    const left = Math.max(edge('.geo-command-deck', 'left'), 0) + 40;
+    const right = Math.max(edge('.geo-side', 'right'), edge('.gis-editor__panel', 'right') < box.width / 2 ? edge('.gis-editor__panel', 'right') : 0) + 40;
+    const spare = box.width - left - right;
+    return spare < 260 ? { top: 60, bottom: 90, left: 40, right: 40 } : { top: 80, bottom: 110, left, right };
+  }
+
+  function fitTo(boundaries, options) {
+    const map = MKNexus.MapEngine.getMap();
+    if (!map || !boundaries.length) return Promise.resolve();
+    stopIdleDrift();
+    const { west, south, east, north } = boundsOf(...boundaries);
+    const fit = { padding: viewPadding(map), bearing: 0, maxZoom: 15, ...options };
+    if (prefersReducedMotion()) fit.duration = 0;
+    return createTimeline(map).fitBounds([[west, south], [east, north]], fit).promise();
+  }
+
+  function pitchNow() { return MKNexus.Layers.is3D() ? 56 : 0; }
+
+  // The whole company: every governorate on screen.
+  function overview({ duration = 900 } = {}) {
+    stopOrbit();
+    const top = MKNexus.Boundaries.getByType('governorate-group').filter((boundary) => boundary.geometry);
+    if (top.length) return fitTo(top, { duration, pitch: pitchNow(), easing: (t) => 1 - Math.pow(1 - t, 3) });
+    const { center, zoomLevels } = MKNexus.Config.MAP_DEFAULTS;
+    return flyTo({ center: [center.lng, center.lat], zoom: zoomLevels.company, duration });
+  }
 
   function flyTo({ center, zoom, pitch = 0, bearing = 0, duration = 900 }) {
     const map = MKNexus.MapEngine.getMap();
@@ -68,64 +113,16 @@ MKNexus.Camera = (function () {
       .promise();
   }
 
-  // The "weather forecast" flight: a brief wind-up (ease back + start
-  // rotating toward the destination bearing) before the actual fly-in, so
-  // arriving at a boundary reads as a deliberate camera decision rather
-  // than a hard cut. Resolves once the *real* fly-in settles, so callers
-  // that need to wait for the camera to actually stop (e.g. before opening
-  // the KPI panel) get an accurate signal either way.
-  function fitToBoundary(boundary, { pitch = 45, bearing, padding = 120, duration } = {}) {
-    const map = MKNexus.MapEngine.getMap();
-    if (!map || !boundary?.geometry) return Promise.resolve();
-    stopIdleDrift();
-
-    const coords = boundary.geometry.coordinates[0];
-    const bounds = coords.reduce(
-      (b, [lng, lat]) => b.extend([lng, lat]),
-      new maplibregl.LngLatBounds(coords[0], coords[0])
-    );
-    const lngSpan = Math.max(bounds.getEast() - bounds.getWest(), 0.0001);
-    const latSpan = Math.max(bounds.getNorth() - bounds.getSouth(), 0.0001);
-    const calculatedBearing = (Math.atan2(lngSpan, latSpan) * 180) / Math.PI - 45;
-    const calculatedPitch = Math.min(52, Math.max(30, 42 + Math.log10(Math.max(lngSpan, latSpan)) * 2));
-
-    const profile = LEVEL_PROFILE[boundary.type] || DEFAULT_PROFILE;
-    const targetPitch = pitch === 45 ? calculatedPitch : pitch;
-    const targetBearing = bearing ?? calculatedBearing;
-    const flyDuration = duration ?? profile.flyMs;
-    const fitOpts = { padding: typeof padding === 'number' ? padding : 120, pitch: targetPitch, bearing: targetBearing, duration: flyDuration, curve: 1.5 };
-
-    if (prefersReducedMotion()) {
-      return createTimeline(map).fitBounds(bounds, fitOpts).promise();
-    }
-
-    // Stage 1 — zoom out slightly + start rotating toward the destination
-    // bearing (in place, no pan) — the wind-up. Stage 2 — the actual
-    // fly-in — only departs once the wind-up has eased to a stop.
-    const currentZoom = map.getZoom();
-    const currentBearing = map.getBearing();
-    const windUpBearing = currentBearing + (targetBearing - currentBearing) * 0.35;
-
-    return createTimeline(map)
-      .easeTo({
-        zoom: Math.max(currentZoom - Math.log2(profile.backOff), currentZoom - 1.1),
-        bearing: windUpBearing,
-        duration: profile.windUpMs,
-        easing: (t) => t * (2 - t),
-      })
-      .fitBounds(bounds, fitOpts)
-      .promise();
+  function fitToBoundary(boundary, { pitch, bearing = 0, duration } = {}) {
+    if (!boundary?.geometry) return Promise.resolve();
+    return fitTo([boundary], { pitch: pitch ?? (MKNexus.Layers.is3D() ? 56 : 28), bearing, duration: duration ?? FLY_MS[boundary.type] ?? 1000, curve: 1.4 });
   }
 
-  function reset({ duration = 650 } = {}) {
-    stopOrbit();
-    return flyTo({
-      center: [MKNexus.Config.MAP_DEFAULTS.center.lng, MKNexus.Config.MAP_DEFAULTS.center.lat],
-      zoom: MKNexus.Config.MAP_DEFAULTS.zoomLevels.company,
-      pitch: 0,
-      bearing: 0,
-      duration,
-    });
+  function reset({ duration = 700 } = {}) { return overview({ duration }); }
+
+  function setPitch(pitch) {
+    const map = MKNexus.MapEngine.getMap();
+    map?.easeTo({ pitch, bearing: pitch ? -14 : 0, duration: prefersReducedMotion() ? 0 : 900 });
   }
 
   function stopOrbit() { MKNexus.AnimationTicker.unregister(ORBIT_TASK); }
@@ -146,7 +143,9 @@ MKNexus.Camera = (function () {
     });
   }
 
-  // Idle ambience: while nothing is selected and the user hasn't touched
+  // Idle ambience — presentation mode only (see geo-module.js): turning the
+  // map repaints every satellite tile 60 times a second, forever.
+  // While nothing is selected and the user hasn't touched
   // the map, sway the bearing a few degrees on a very slow cycle (see
   // MAP_DEFAULTS.globe in config.js) — enough to read as "alive" without
   // ever feeling like the map moved on its own. Cancelled the instant the
@@ -181,25 +180,46 @@ MKNexus.Camera = (function () {
     });
   }
 
-  // Story Mode reuses flyTo/orbit exactly as any other caller would; the
-  // "make this boundary the active selection" side effects (glow/dim/KPI
-  // deck) are delegated to GeoState instead of duplicated here, so Story
-  // Mode and a manual click produce identical selection behavior.
-  async function playStory(stops, onComplete) {
-    const map = MKNexus.MapEngine.getMap();
-    if (!map || !stops?.length) return;
-    stopIdleDrift();
+  // Story Mode: visit each stop, make it the selection (same behaviour as a
+  // click, through GeoState), hold while the camera slowly turns, move on.
+  // `onStop` lets the caller put words on screen. stopStory() ends it at any
+  // point — it used to be impossible to interrupt.
+  let storyToken = 0;
+  let endHold = null;
+
+  function isStoryPlaying() { return Boolean(endHold); }
+
+  function stopStory() {
+    storyToken += 1;
     stopOrbit();
-    for (const stop of stops) {
-      const boundary = stop.boundary;
-      if (!boundary?.geometry) continue;
-      const center = boundary.geometry.coordinates[0][0];
-      await flyTo({ center, zoom: 11, pitch: 48, bearing: -8, duration: 650 });
-      MKNexus.GeoState.select(boundary.id, { moveCamera: false });
-      await orbit({ duration: 5200, turns: 0.35 });
-    }
-    onComplete?.();
+    endHold?.();
   }
 
-  return { flyTo, fitToBoundary, reset, orbit, stopOrbit, startIdleDrift, stopIdleDrift, playStory };
+  async function playStory(stops, { onStop, onEnd, holdMs = 6500 } = {}) {
+    const map = MKNexus.MapEngine.getMap();
+    if (!map || !stops?.length) return;
+    stopStory();
+    const token = ++storyToken;
+    const live = () => token === storyToken;
+    let release;
+    const cancelled = new Promise((resolve) => { release = resolve; });
+    endHold = release;
+    for (let index = 0; index < stops.length && live(); index += 1) {
+      const { boundary } = stops[index];
+      onStop?.(stops[index], index);
+      if (boundary) {
+        MKNexus.GeoState.select(boundary.id, { moveCamera: false });
+        await Promise.race([fitToBoundary(boundary, { pitch: 52, bearing: -12, duration: 1800 }), cancelled]);
+      } else {
+        MKNexus.GeoState.goToOverview({ moveCamera: false });
+        await Promise.race([overview({ duration: 1800 }), cancelled]);
+      }
+      if (!live()) break;
+      if (!prefersReducedMotion()) orbit({ duration: holdMs, turns: 0.07 });
+      await Promise.race([new Promise((resolve) => window.setTimeout(resolve, holdMs)), cancelled]);
+    }
+    if (token === storyToken || endHold === release) { endHold = null; stopOrbit(); onEnd?.(); }
+  }
+
+  return { flyTo, fitToBoundary, overview, boundsOf, ringsOf, reset, setPitch, orbit, stopOrbit, startIdleDrift, stopIdleDrift, playStory, stopStory, isStoryPlaying };
 })();
