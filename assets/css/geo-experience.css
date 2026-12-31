@@ -248,7 +248,7 @@
 /* ---- Presentation mode ------------------------------------------------------ */
 .geo-presentation-exit { display: none; position: absolute; top: var(--geo-gap); right: var(--geo-gap); z-index: 8; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--line-strong); background: rgba(3, 20, 17, 0.85); font-size: 12px; color: #fff; opacity: 0.55; }
 .geo-presentation-exit:hover, .geo-presentation-exit:focus-visible { opacity: 1; }
-.geo-module.is-presentation { position: fixed; inset: 0; z-index: 600; height: 100vh; border-radius: 0; }
+.geo-module.is-presentation { position: fixed; inset: 0; z-index: 600; height: auto; border-radius: 0; }
 .geo-module.is-presentation .geo-presentation-exit { display: flex; }
 .geo-module.is-presentation :is(.geo-command-deck__extras, .gis-editor, .geo-search, .geo-map-status, .maplibregl-ctrl-top-right, #geoDataBtn, #geoGisToolsBtn, .geo-kpi-footer button) { display: none; }
 .geo-module.is-presentation .geo-side { top: 68px; bottom: var(--geo-gap); }
@@ -285,17 +285,62 @@
   .geo-command-btn span { display: none; }
 }
 
-/* Phone / small tablet: map on top, figures in a sheet below it, one row of
-   controls between them. */
+/* Under a full-HD window's height: tighter, so the whole deck shows without
+   scrolling (trend line and legend included). */
+@media (max-height: 960px) and (min-width: 901px) {
+  .geo-module { --geo-gap: 14px; }
+  .geo-command-deck { padding: 11px 14px; }
+  .geo-command-deck__title { margin-top: 3px; font-size: 22px; }
+  .geo-kpi-grid { gap: 5px; margin-top: 8px; }
+  .geo-kpi { padding: 5px 10px; }
+  .geo-kpi__value-wrap { margin-top: 0; }
+  .geo-kpi--hero { padding: 7px 12px; }
+  .geo-kpi--hero .geo-kpi__value { font-size: 27px; }
+  .geo-kpi__ring { width: 80px; height: 80px; }
+  .geo-kpi__ring-label { font-size: 14px; }
+  .geo-kpi__ring-label small { font-size: 7.5px; }
+  .geo-trend, .geo-command-deck__extras { margin-top: 6px; padding-top: 6px; }
+  .geo-legend { gap: 3px; }
+  .geo-legend__opacity { gap: 5px; margin-top: 2px; }
+  .geo-minimap { width: 92px; gap: 1px; }
+  .geo-minimap__frame { height: 78px; }
+}
+
+/* Short and wide (a phone held sideways, a zoomed-in display): the legend
+   gives its room to the figures. */
+@media (max-height: 640px) and (min-width: 901px) {
+  .geo-command-deck__extras { display: none; }
+  .geo-command-deck { padding: 10px 12px; }
+  .geo-kpi-grid { gap: 5px; margin-top: 8px; }
+  .geo-kpi { padding: 5px 9px; }
+  .geo-kpi--hero { padding: 8px 12px; }
+  .geo-kpi__ring { width: 76px; height: 76px; }
+  .geo-kpi__ring-label small { font-size: 7px; }
+  .geo-side__head { margin: 9px 4px 3px; }
+  .geo-side__head h2 { font-size: 13px; white-space: nowrap; }
+  .geo-rank button { padding: 3px 7px; }
+  .geo-insights p { padding: 2px 4px; font-size: 11.5px; }
+}
+
+/* Phone / small tablet: the map takes the top half; figures, ranking and key
+   points follow in one column that scrolls. Nothing is dropped. */
 @media (max-width: 900px) {
+  .geo-module { --geo-map-height: 52%; border-radius: 0; }
+  .geo-module:not(.is-gis-tools-open) { display: grid; grid-template-rows: var(--geo-map-height) repeat(3, max-content); gap: 8px; padding: 0 8px 12px; overflow-x: hidden; overflow-y: auto; }
+  .geo-module:not(.is-gis-tools-open) :is(.geo-module__map, .geo-module__vignette) { bottom: auto; height: var(--geo-map-height); }
+  .geo-module:has(.geo-data) { overflow: hidden; }
   .geo-metricbar { left: 8px; right: 8px; top: 8px; max-width: none; width: auto; }
-  .geo-command-deck { top: 56%; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: none; }
-  .geo-side { display: none; }
-  .geo-command-actions { left: 8px; right: 8px; bottom: calc(44% + 6px); max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; }
+  .geo-metricbar__tabs button { min-height: 38px; }
+  .geo-command-deck { position: relative; inset: auto; grid-row: 2; width: auto; max-height: none; overflow: visible; }
+  .geo-side { position: relative; inset: auto; grid-row: 3; width: auto; }
+  .geo-rank, .geo-insights { flex: none; max-height: none; overflow: visible; }
+  .geo-map-status { position: relative; inset: auto; grid-row: 4; width: auto; }
+  .geo-command-actions { left: 8px; right: 8px; bottom: calc(48% + 6px); max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; }
   .geo-command-btn { min-width: 40px; height: 40px; flex-shrink: 0; }
-  .geo-map-status { display: none; }
-  .geo-story { left: 8px; right: 8px; bottom: calc(44% + 66px); }
+  .geo-story { left: 8px; right: 8px; bottom: calc(48% + 62px); }
   .geo-module.is-gis-tools-open .geo-command-deck { display: none; }
+  .geo-module.is-gis-tools-open .geo-map-status { display: none; }
+  .geo-module.is-presentation .geo-side { top: auto; bottom: auto; }
   .geo-data { padding: 0; }
   .geo-data__card { height: 100%; border-radius: 0; }
   .geo-data__head { flex-direction: column; padding: 12px; }

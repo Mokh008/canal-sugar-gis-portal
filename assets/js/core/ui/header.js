@@ -199,7 +199,8 @@ MKNexus.Header = (function () {
     initTheme();
     initSearch();
     document.addEventListener('click', () => closePanels());
+    MKNexus.ScreenFit.initControl();
   }
 
-  return { init, setBreadcrumb, applyTheme, isLightTheme, updateProfileDisplay };
+  return { init, setBreadcrumb, applyTheme, isLightTheme, updateProfileDisplay, togglePanel, closePanels };
 })();

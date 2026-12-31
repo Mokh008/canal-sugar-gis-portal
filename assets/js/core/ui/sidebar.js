@@ -42,14 +42,14 @@ MKNexus.Sidebar = (function () {
     const sidebar = document.getElementById('shellSidebar');
     const backdrop = document.getElementById('shellSidebarBackdrop');
     const menuBtn = document.getElementById('shellMenuBtn');
-    const mobileQuery = window.matchMedia('(max-width: 900px)');
+    const isMobile = () => MKNexus.ScreenFit.layoutWidth() <= 900;
 
     // On a narrow viewport the sidebar renders as a fixed overlay (see
     // shell.css) — show a dismissible scrim behind it whenever it's
     // expanded there, same affordance every header dropdown already has,
     // instead of leaving it pinned open with no obvious way to close it.
     function syncBackdrop() {
-      const shouldShow = mobileQuery.matches && !sidebar.classList.contains('is-collapsed');
+      const shouldShow = isMobile() && !sidebar.classList.contains('is-collapsed');
       backdrop?.classList.toggle('is-visible', shouldShow);
     }
 
@@ -62,13 +62,13 @@ MKNexus.Sidebar = (function () {
       syncBackdrop();
     }
 
-    closeIfMobileFn = () => { if (mobileQuery.matches) setCollapsed(true); };
+    closeIfMobileFn = () => { if (isMobile()) setCollapsed(true); };
 
     collapseBtn?.addEventListener('click', () => setCollapsed(!sidebar.classList.contains('is-collapsed')));
     menuBtn?.addEventListener('click', () => setCollapsed(!sidebar.classList.contains('is-collapsed')));
     backdrop?.addEventListener('click', () => setCollapsed(true));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeIfMobileFn(); });
-    mobileQuery.addEventListener('change', syncBackdrop);
+    document.addEventListener('mk:screenfit', syncBackdrop); // after every resize
     syncBackdrop();
   }
 

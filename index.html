@@ -23,10 +23,10 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
   <link rel="stylesheet" href="assets/css/tokens.css?v=5">
   <link rel="stylesheet" href="assets/css/background.css">
-  <link rel="stylesheet" href="assets/css/shell.css?v=6">
+  <link rel="stylesheet" href="assets/css/shell.css?v=7">
   <link rel="stylesheet" href="assets/css/geo-module.css?v=13">
-  <link rel="stylesheet" href="assets/css/geo-experience.css?v=17">
-  <link rel="stylesheet" href="assets/css/style.css?v=5">
+  <link rel="stylesheet" href="assets/css/geo-experience.css?v=18">
+  <link rel="stylesheet" href="assets/css/style.css?v=6">
   <link rel="stylesheet" href="assets/css/login.css?v=2">
   <!-- AG Grid: the tables in Rent and Expenses (core/ui/data-grid.js) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community@32.3.3/styles/ag-grid.css">
@@ -40,6 +40,8 @@
   <link rel="stylesheet" href="assets/css/settings-module.css?v=2">
   <link rel="stylesheet" href="assets/css/org-chart-module.css?v=5">
   <link rel="stylesheet" href="assets/css/operations-module.css?v=1">
+  <!-- In <head>, after the stylesheets: sizes the page before it is drawn. -->
+  <script src="assets/js/core/ui/screen-fit.js?v=1"></script>
   <!-- overrides.css removed: its ~18 hardcoded-color patch rules were
        folded back into tokens.css/shell.css/style.css using design
        tokens (see those files' history) — nothing here needs a
@@ -304,6 +306,25 @@
               <i class="fa-solid fa-house"></i>
             </button>
 
+            <div class="shell-notif shell-size">
+              <button id="shellSizeBtn" class="shell-icon-btn" type="button" aria-label="Screen size" title="Screen size">
+                <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+              </button>
+              <div id="shellSizePanel" class="shell-notif__panel shell-size__panel">
+                <div class="shell-notif__header">Screen size</div>
+                <div class="shell-size__row">
+                  <button type="button" data-size="smaller" aria-label="Smaller"><i class="fa-solid fa-minus"></i></button>
+                  <output aria-live="polite">100%</output>
+                  <button type="button" data-size="larger" aria-label="Larger"><i class="fa-solid fa-plus"></i></button>
+                </div>
+                <div class="shell-size__row">
+                  <button type="button" data-size="fit">Fit everything</button>
+                  <button type="button" data-size="auto">Automatic</button>
+                </div>
+                <p>Kept on this device only.</p>
+              </div>
+            </div>
+
             <button id="shellThemeBtn" class="shell-icon-btn" type="button" aria-label="Toggle theme">
               <i class="fa-solid fa-moon"></i>
             </button>
@@ -370,8 +391,8 @@
   <script src="assets/js/core/data/boundaries-seed.js?v=1"></script>
   <script src="assets/js/core/data/boundaries.js?v=14"></script>
   <script src="assets/js/core/data/kpi-store.js?v=6"></script>
-  <script src="assets/js/core/ui/sidebar.js?v=4"></script>
-  <script src="assets/js/core/ui/header.js?v=6"></script>
+  <script src="assets/js/core/ui/sidebar.js?v=5"></script>
+  <script src="assets/js/core/ui/header.js?v=7"></script>
   <script src="assets/js/core/ui/login.js?v=7"></script>
 
   <!-- Geo Intelligence / Map Engine — MapLibre GL JS v5 (Globe projection) -->
@@ -379,14 +400,14 @@
   <script src="assets/js/map/map.js?v=9"></script>
   <script src="assets/js/map/animation-ticker.js?v=2"></script>
   <script src="assets/js/map/geo-state.js?v=3"></script>
-  <script src="assets/js/map/camera.js?v=7"></script>
+  <script src="assets/js/map/camera.js?v=8"></script>
   <script src="assets/js/map/layers.js?v=13"></script>
   <script src="assets/js/map/animation.js?v=8"></script>
   <script src="assets/js/core/ui/gis-editor-ui.js?v=10"></script>
   <script src="assets/js/map/editor.js?v=9"></script>
   <script src="assets/js/map/geo-labels.js?v=1"></script>
   <script src="assets/js/modules/geo-data-center.js?v=1"></script>
-  <script src="assets/js/map/geo-module.js?v=16"></script>
+  <script src="assets/js/map/geo-module.js?v=17"></script>
 
   <!-- Rent module — talks to its own two pre-existing Apps Script backends
        (api/rent-config.js), independent of the Geo Intelligence backend.

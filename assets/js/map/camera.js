@@ -71,7 +71,8 @@ MKNexus.Camera = (function () {
   // people can actually see instead of behind the KPI deck.
   function viewPadding(map) {
     const box = map.getContainer().getBoundingClientRect();
-    if (box.width <= 900) return { top: 40, bottom: Math.round(box.height * 0.57), left: 24, right: 24 };
+    // Phone: the map has the top of the screen to itself; see geo-experience.css.
+    if (MKNexus.ScreenFit.layoutWidth() <= 900) return { top: 78, bottom: 64, left: 16, right: 16 };
     const edge = (selector, side) => {
       const rect = map.getContainer().parentElement?.querySelector(selector)?.getBoundingClientRect();
       if (!rect?.width) return 0;

@@ -339,6 +339,7 @@ MKNexus.GeoModule = (function () {
     $('#geoSearch').value = '';
     runSearch('');
     MKNexus.GISEditor.selectBoundary(id);
+    backToMap();
   }
 
   /* ---- Modes ------------------------------------------------------------ */
@@ -412,7 +413,11 @@ MKNexus.GeoModule = (function () {
     });
   }
 
+  // On a phone the figures scroll under the map: bring the map back up.
+  function backToMap(smooth = true) { root.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); }
+
   function openData() {
+    backToMap(false);
     MKNexus.Camera.stopStory();
     MKNexus.GeoDataCenter.open(root, { focusId: MKNexus.GeoState.getSelectedId(), onSaved: redrawData });
   }
