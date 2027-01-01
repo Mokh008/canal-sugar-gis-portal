@@ -188,6 +188,7 @@ MKNexus.GeoDataCenter = (function () {
 
   /* ---- Excel ------------------------------------------------------------ */
   function exportExcel() {
+    if (typeof XLSX === 'undefined') { MKNexus.Toast.warning('The Excel tool is still loading. Try again in a moment.'); return; }
     const all = preview();
     const rows = rowsInOrder().map(({ boundary }) => {
       const parent = MKNexus.Boundaries.getById(boundary.parentId);

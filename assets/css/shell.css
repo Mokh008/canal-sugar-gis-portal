@@ -347,18 +347,6 @@
 }
 .shell-content--flush { padding: 0; }
 
-.module-stub {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-.module-stub__eyebrow { color: var(--accent); }
-.module-stub__desc { max-width: 420px; }
-
 /* ---- Phone / small tablet (<= 900px) ------------------------------------
    The sidebar is an off-screen drawer here, opened by the header's menu
    button (#shellMenuBtn, see core/ui/sidebar.js). Before, its "collapsed"

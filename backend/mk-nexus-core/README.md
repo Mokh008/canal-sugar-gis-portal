@@ -11,7 +11,27 @@ replacing the existing ones of the same name. Files not listed here
 `handleGet*_`/`handleCreate*_`/etc. handlers live — weren't shared for
 this review, so they're untouched and not included here.
 
-## Geo data — one-request load + data entry (latest)
+## Live season — Daily report (latest)
+
+New file **`season.gs`** (needs `geo-data.gs`) + small additions to
+`config.gs` (two `SHEETS`, three `ACTIONS`) and `router.gs` (three routes).
+Frontend: `assets/js/modules/season-gate.js` (loads the rest on first use),
+`assets/js/core/data/season-shapes.js`, `assets/js/core/data/season-store.js`,
+`assets/js/modules/season-report.js`, `assets/js/modules/season-forms.js`.
+
+| Action | Who | What |
+|---|---|---|
+| `getSeason` (`?season=`) | Admin | departments/areas/farmers + every daily figure |
+| `saveSeasonUnits` (POST) | Admin | the season's list; a unit with figures can be closed, not deleted |
+| `saveSeasonDaily` (POST) | Admin | plan/actual/trucks per unit per day, all-or-nothing |
+
+Two sheets are created on the first save: `Season_Units`, `Season_Daily`.
+Campaign to date is always the sum of the daily rows.
+
+**To deploy:** add `season.gs`, paste the updated `config.gs` and
+`router.gs`, then **Deploy → Manage deployments → Edit → New version**.
+
+## Geo data — one-request load + data entry
 
 New file **`geo-data.gs`** + small additions to `config.gs`
 (`SHEETS.KPI_HISTORY`, `ACTIONS.GET_GEO_BUNDLE`/`SAVE_KPIS`) and

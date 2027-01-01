@@ -23,9 +23,9 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
   <link rel="stylesheet" href="assets/css/tokens.css?v=5">
   <link rel="stylesheet" href="assets/css/background.css">
-  <link rel="stylesheet" href="assets/css/shell.css?v=7">
+  <link rel="stylesheet" href="assets/css/shell.css?v=8">
   <link rel="stylesheet" href="assets/css/geo-module.css?v=13">
-  <link rel="stylesheet" href="assets/css/geo-experience.css?v=18">
+  <link rel="stylesheet" href="assets/css/geo-experience.css?v=21">
   <link rel="stylesheet" href="assets/css/style.css?v=6">
   <link rel="stylesheet" href="assets/css/login.css?v=2">
   <!-- AG Grid: the tables in Rent and Expenses (core/ui/data-grid.js) -->
@@ -374,9 +374,9 @@
 
 
 <!-- Config / Router / Shell -->
-  <script src="assets/js/api/config.js?v=23"></script>
+  <script src="assets/js/api/config.js?v=26"></script>
   <script src="assets/js/api/client.js?v=6"></script>
-  <script src="assets/js/core/config.js?v=11"></script>
+  <script src="assets/js/core/config.js?v=12"></script>
   <script src="assets/js/core/utils.js?v=3"></script>
   <!-- Access: role-based module visibility + report scoping (Layer 1/2 of
        the Roles matrix) — must load before router.js/sidebar.js and
@@ -406,14 +406,15 @@
   <script src="assets/js/core/ui/gis-editor-ui.js?v=10"></script>
   <script src="assets/js/map/editor.js?v=9"></script>
   <script src="assets/js/map/geo-labels.js?v=1"></script>
-  <script src="assets/js/modules/geo-data-center.js?v=1"></script>
-  <script src="assets/js/map/geo-module.js?v=17"></script>
+  <script src="assets/js/modules/geo-data-center.js?v=2"></script>
+  <!-- The Daily report downloads on its first use only (see the file) -->
+  <script src="assets/js/modules/season-gate.js?v=1"></script>
+  <script src="assets/js/map/geo-module.js?v=18"></script>
 
   <!-- Rent module — talks to its own two pre-existing Apps Script backends
        (api/rent-config.js), independent of the Geo Intelligence backend.
-       XLSX is only used for the admin Report view's Excel export. -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@32.3.3/dist/ag-grid-community.min.js"></script>
+       XLSX is only used for the admin Report view's Excel export.
+       That library, AG Grid and ApexCharts are loaded by core/ui/shell.js. -->
   <script src="assets/js/core/ui/data-grid.js?v=2"></script>
   <script src="assets/js/api/rent-config.js?v=5"></script>
   <script src="assets/js/api/rent-client.js?v=6"></script>
@@ -427,7 +428,6 @@
 
   <!-- Attendance module — its own single Apps Script backend
        (api/attendance-config.js), independent of Geo/Rent/Expenses. -->
-  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js"></script>
   <script src="assets/js/api/attendance-config.js?v=3"></script>
   <script src="assets/js/api/attendance-client.js?v=2"></script>
   <script src="assets/js/modules/attendance.js?v=8"></script>
@@ -448,7 +448,7 @@
        Family lines; Admin sees the full list + Excel export. -->
   <script src="assets/js/modules/operations.js?v=1"></script>
 
-  <script src="assets/js/core/ui/shell.js?v=6"></script>
+  <script src="assets/js/core/ui/shell.js?v=7"></script>
 
   <!-- App -->
   <script src="assets/js/app.js?v=6"></script>

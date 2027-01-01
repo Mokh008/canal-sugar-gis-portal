@@ -5,31 +5,51 @@ window.MKNexus = window.MKNexus || {};
 MKNexus.Shell = (function () {
   let mounted = false;
 
-function registerModuleStubs() {
-    MKNexus.Config.MODULES.forEach((mod) => {
-      if (mod.id === 'geo' || mod.id === 'rent' || mod.id === 'expenses' || mod.id === 'attendance' || mod.id === 'settings' || mod.id === 'orgchart' || mod.id === 'operations') return; // real modules — registered separately below
-      MKNexus.Router.register(mod.id, {
-        mount(container) {
-          container.innerHTML = `
-            <div class="module-stub">
-              <span class="module-stub__eyebrow type-eyebrow">${mod.label.toUpperCase()}</span>
-              <h2 class="module-stub__title type-h2">${mod.label} module initializing</h2>
-              <p class="module-stub__desc type-body">This module mounts into the shell once its build step begins.</p>
-            </div>
-          `;
-        },
-        unmount(container) {
-          container.innerHTML = '';
-        },
-      });
-    });
+  /* The Excel, table and chart libraries weigh more than the rest of the site
+     together, and only some modules draw with them. They download once the
+     page is up, so they never slow the login or the map; a module opened
+     sooner starts them itself and waits. */
+  const LIBRARIES = [
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', // Excel: reports, Geo data centre
+    'https://cdn.jsdelivr.net/npm/ag-grid-community@32.3.3/dist/ag-grid-community.min.js', // tables: core/ui/data-grid.js
+    'https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js', // charts: Attendance
+  ];
+  let librariesReady = false;
+  let librariesLoading = null;
+  function libraries() {
+    // One that fails to load counts as done: the modules have their own fallback.
+    librariesLoading = librariesLoading || Promise.all(LIBRARIES.map((src) => new Promise((done) => {
+      document.head.append(Object.assign(document.createElement('script'), { src, onload: done, onerror: done }));
+    }))).then(() => { librariesReady = true; });
+    return librariesLoading;
+  }
+  window.addEventListener('load', () => window.setTimeout(libraries, 300));
+
+  function needsLibraries(module) {
+    let wanted = null;
+    return {
+      mount(container) {
+        if (librariesReady) { module.mount(container); return; }
+        const mine = {};
+        wanted = mine;
+        container.innerHTML = '<p class="type-body" style="margin:auto" role="status">Loading…</p>';
+        libraries().then(() => { if (wanted === mine) { wanted = null; container.innerHTML = ''; module.mount(container); } });
+      },
+      unmount(container) {
+        if (wanted) { wanted = null; container.innerHTML = ''; return; } // left before it was ready
+        module.unmount?.(container);
+      },
+    };
+  }
+
+  function registerModules() {
     MKNexus.Router.register('geo', MKNexus.GeoModule);
-    MKNexus.Router.register('rent', MKNexus.RentModule);
-    MKNexus.Router.register('expenses', MKNexus.ExpensesModule);
-    MKNexus.Router.register('attendance', MKNexus.AttendanceModule);
+    MKNexus.Router.register('rent', needsLibraries(MKNexus.RentModule));
+    MKNexus.Router.register('expenses', needsLibraries(MKNexus.ExpensesModule));
+    MKNexus.Router.register('attendance', needsLibraries(MKNexus.AttendanceModule));
     MKNexus.Router.register('settings', MKNexus.SettingsModule);
     MKNexus.Router.register('orgchart', MKNexus.OrgChartModule);
-    MKNexus.Router.register('operations', MKNexus.OperationsModule);
+    MKNexus.Router.register('operations', needsLibraries(MKNexus.OperationsModule));
   }
 
   // Re-reveals the (already-initialized) shell with its entrance
@@ -55,7 +75,7 @@ function registerModuleStubs() {
       document.getElementById('shellSidebar')?.classList.add('is-collapsed');
       document.getElementById('shellBreadcrumbCompany').textContent = MKNexus.Config.COMPANY_NAME;
 
-      registerModuleStubs();
+      registerModules();
       MKNexus.Sidebar.init();
       MKNexus.Header.init({
         profile: MKNexus.SessionData.profile,

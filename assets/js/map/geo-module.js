@@ -39,7 +39,7 @@ MKNexus.GeoModule = (function () {
       <div class="geo-module__vignette" aria-hidden="true"></div>
 
       <section class="geo-command-deck" aria-label="Region figures">
-        <div class="geo-command-deck__eyebrow"><span class="geo-live-dot"></span> GEO INTELLIGENCE</div>
+        <div class="geo-modes-slot"></div>
         <h1 class="geo-command-deck__title" id="geoSelectionName" dir="auto">Canal Sugar</h1>
         <p class="geo-command-deck__subtitle" id="geoSelectionMeta"></p>
         <div class="geo-kpi-grid" id="geoKpiGrid"></div>
@@ -99,6 +99,7 @@ MKNexus.GeoModule = (function () {
       </div>
 
       <button class="geo-presentation-exit" id="geoPresentationExit" type="button"><i class="fa-solid fa-compress"></i><span>Exit presentation</span></button>`;
+    root.querySelector('.geo-modes-slot').append(MKNexus.SeasonReport.modeSwitch('results'));
     return root;
   }
 
@@ -350,12 +351,14 @@ MKNexus.GeoModule = (function () {
     if (Boolean(was) === active) return;
     // The living-map effects (breathing borders, slow drift) belong to the
     // big screen only — see MapAnimation.setAmbient.
-    MKNexus.MapAnimation.setAmbient(active && !MKNexus.Utils.prefersReducedMotion(), getMap());
+    const daily = MKNexus.SeasonReport.isOpen(); // the Daily report only borrows the full screen
+    if (!daily) MKNexus.MapAnimation.setAmbient(active && !MKNexus.Utils.prefersReducedMotion(), getMap());
     if (active) {
       setGisTools(false);
       document.documentElement.requestFullscreen?.().catch(() => {});
-      MKNexus.Camera.startIdleDrift();
+      if (!daily) MKNexus.Camera.startIdleDrift();
     } else {
+      MKNexus.SeasonReport.endMeeting();
       MKNexus.Camera.stopStory();
       MKNexus.Camera.stopIdleDrift();
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -510,7 +513,7 @@ MKNexus.GeoModule = (function () {
     if (keysBound) return;
     keysBound = true;
     document.addEventListener('keydown', (event) => {
-      if (MKNexus.Router.current() !== 'geo' || event.target.matches?.('input, textarea, select')) return;
+      if (MKNexus.Router.current() !== 'geo' || event.target.matches?.('input, textarea, select') || MKNexus.SeasonReport.isOpen()) return;
       if (event.key === 'Escape' && root.classList.contains('is-presentation')) setPresentation(false);
       if (event.key.toLowerCase() === 'p' && !event.ctrlKey && !event.metaKey && !MKNexus.GeoDataCenter.isOpen()) setPresentation(!root.classList.contains('is-presentation'));
     });
@@ -526,8 +529,12 @@ MKNexus.GeoModule = (function () {
     container.classList.add('shell-content--flush');
     container.innerHTML = '';
     container.appendChild(root);
-    if (firstTime) bind();
-    MKNexus.AnimationTicker.setPaused(false);
+    if (firstTime) {
+      bind();
+      MKNexus.SeasonReport.attach(root);
+    }
+    MKNexus.AnimationTicker.setPaused(MKNexus.SeasonReport.isOpen());
+    MKNexus.SeasonReport.resume();
 
     if (!initialized) {
       initialized = true;
@@ -555,11 +562,18 @@ MKNexus.GeoModule = (function () {
   // The node (and its map) stays alive — see header — but nothing may keep
   // animating it while another module is on screen.
   function unmount() {
+    MKNexus.SeasonReport.suspend();
     setPresentation(false);
     MKNexus.Camera.stopStory();
     getMap()?.stop();
     MKNexus.AnimationTicker.setPaused(true);
   }
 
-  return { mount, unmount, updateSelection: updateDeck, setPresentation };
+  // The Daily report covers this map: nothing under it may keep moving.
+  function pauseResults(paused) {
+    if (paused) { setPresentation(false); MKNexus.Camera.stopStory(); getMap()?.stop(); } else requestAnimationFrame(() => getMap()?.resize());
+    MKNexus.AnimationTicker.setPaused(paused);
+  }
+
+  return { mount, unmount, pauseResults, updateSelection: updateDeck, setPresentation };
 })();

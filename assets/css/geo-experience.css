@@ -393,3 +393,14 @@
 }
 .geo-legend__opacity input[type="range"]::-moz-range-track,
 .gis-editor__opacity input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+
+/* ---- "Season results | Daily report" switch, and the same buttons inside the
+   Daily report (season-report.css loads on its first use). ---- */
+.season-seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); }
+.season-seg button { flex: 1 0 auto; min-height: 32px; padding: 0 13px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.season-seg button:hover { color: #fff; }
+.season-seg button.is-active { background: var(--accent-hover); color: #04140f; }
+.geo-modes button { min-height: 28px; }
+.geo-module.is-presentation .geo-modes { display: none; }
+@media (max-height: 960px) and (min-width: 901px) { .geo-command-deck .geo-modes { padding: 2px; } .geo-command-deck .geo-modes button { min-height: 24px; } .geo-command-deck .geo-modes-slot + .geo-command-deck__title { margin-top: 0; } }
+.geo-modes [aria-busy] { opacity: 0.6; cursor: progress; }

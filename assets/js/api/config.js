@@ -12,13 +12,15 @@ MKNexus.ApiConfig = Object.freeze({
   // see backend/mk-nexus-core/org-structure.gs, directory.gs and
   // modules/org-chart.js). See backend/mk-nexus-core/README.md for the
   // full change log.
-  baseUrl: 'https://script.google.com/macros/s/AKfycbyW3DRWHqpn8MJhKqFunhhhGV-VPGIWqNvSrjLEdN4C_AMDP8cPxJxPOMt6fOnLSITlOg/exec',
+  baseUrl: 'https://script.google.com/macros/s/AKfycbz-RQ9ppyhPROZF8JS23vm7l7br5nYI-f2flwOPiGs5KSJ5cIrEOF2509bKTW7ruodg9g/exec',
   actions: Object.freeze([
     'login', 'validateSession', 'logout',
     'getGovernorates', 'getAdministrations', 'getDistricts', 'getZones', 'getPolygon',
     'getKPIs', 'getKPIAggregate',
     // Geo Intelligence — see backend/mk-nexus-core/geo-data.gs.
     'getGeoBundle', 'saveKPIs',
+    // Daily report (live season) — see backend/mk-nexus-core/season.gs.
+    'getSeason', 'saveSeasonUnits', 'saveSeasonDaily',
     'getPresentation', 'getSettings', 'getUsers', 'getAuditLog',
     'getMyScope',
     'getOrgStructure', 'assignOrgMember', 'unassignOrgMember',
@@ -38,7 +40,7 @@ MKNexus.ApiConfig = Object.freeze({
     'getMyFamilyPhones', 'addFamilyPhones', 'deleteFamilyPhone', 'getFamilyPhonesReport',
   ]),
   postActions: Object.freeze([
-    'login', 'saveKPIs',
+    'login', 'saveKPIs', 'saveSeasonUnits', 'saveSeasonDaily',
     'assignOrgMember', 'unassignOrgMember',
     'createOrgSector', 'updateOrgSector', 'deleteOrgSector',
     'createOrgAdministration', 'updateOrgAdministration', 'deleteOrgAdministration',

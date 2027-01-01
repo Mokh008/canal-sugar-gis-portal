@@ -63,6 +63,11 @@ function getRouteTable_() {
     [CONFIG.ACTIONS.GET_GEO_BUNDLE]: { fn: handleGetGeoBundle_, roles: [CONFIG.ROLES.ADMIN] },
     [CONFIG.ACTIONS.SAVE_KPIS]: { fn: handleSaveKPIs_, roles: [CONFIG.ROLES.ADMIN] },
 
+    // New — see season.gs (Daily report).
+    [CONFIG.ACTIONS.GET_SEASON]: { fn: handleGetSeason_, roles: [CONFIG.ROLES.ADMIN] },
+    [CONFIG.ACTIONS.SAVE_SEASON_UNITS]: { fn: handleSaveSeasonUnits_, roles: [CONFIG.ROLES.ADMIN] },
+    [CONFIG.ACTIONS.SAVE_SEASON_DAILY]: { fn: handleSaveSeasonDaily_, roles: [CONFIG.ROLES.ADMIN] },
+
     // New — see directory.gs. "Who is on my team", worked out server-side
     // from the Org Chart for whoever is calling. Open to every
     // authenticated account (SUPERVISOR = lowest rank): what you get back
