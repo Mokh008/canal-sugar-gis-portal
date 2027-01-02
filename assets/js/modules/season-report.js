@@ -13,6 +13,9 @@ MKNexus.SeasonReport = (function () {
   const S = MKNexus.SeasonStore;
   const F = MKNexus.SeasonForms;
   const COLOR = { good: '#52c99b', near: '#e9ad45', bad: '#ef6f63', none: '#8fa79d' };
+  // The same on the map, stronger: they must stand out on a satellite picture.
+  const ON_MAP = { good: '#22e07f', near: '#ffb52e', bad: '#ff6252', none: '#17a866' };
+  const EDGE = { good: '#6dffae', near: '#ffdc8f', bad: '#ffb0a6', none: '#4dffa0' };
   const WORD = { good: 'On plan', near: 'Slightly behind', bad: 'Behind plan', none: 'No plan' };
   const SECTOR = { trad: 'Traditional', mech: 'Mechanical' };
 
@@ -34,6 +37,8 @@ MKNexus.SeasonReport = (function () {
   const $ = (selector) => root.querySelector(selector);
   const fmt = (v) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'));
   const signed = (v) => { const r = Math.round(v); return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toLocaleString('en-US')}`; };
+  // Tons above (+) or below (−) the plan; nothing to say without a plan or a delivery.
+  const diff = ([plan, actual]) => (plan && actual != null ? `${signed(actual - plan)} t` : '');
   const pct = ([plan, actual]) => S.percent(actual, plan);
   const pctText = (p) => (p == null ? '—' : `${Math.round(p)}%`);
   const color = (p) => COLOR[S.level(p)];
@@ -62,7 +67,7 @@ MKNexus.SeasonReport = (function () {
       </div>
       <section class="season-left season-panel"><div class="geo-modes-slot"></div><div id="seasonFigures"></div></section>
       <section class="season-right season-panel" id="seasonList"></section>
-      <div class="season-key season-panel"><div class="season-seg" role="group" aria-label="Map view"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d">2D</button></div><i class="fa-solid fa-location-arrow season-north" title="North" aria-hidden="true"></i><b class="season-north__n" title="North">N</b><p><span><i class="season-dot is-good"></i>95% or more</span><span><i class="season-dot is-near"></i>90 to 94%</span><span><i class="season-dot is-bad"></i>Below 90%</span><span class="season-key__3d">Height = tons. Clear glass = short of plan</span></p></div>
+      <div class="season-key season-panel"><div class="season-seg" role="group" aria-label="Map view"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d">2D</button></div><i class="fa-solid fa-location-arrow season-north" title="North" aria-hidden="true"></i><b class="season-north__n" title="North">N</b><p><span><i class="season-dot is-good"></i>95% or more</span><span><i class="season-dot is-near"></i>90 to 94%</span><span><i class="season-dot is-bad"></i>Below 90%</span><span class="season-key__note" id="seasonNote"></span></p></div>
       <div class="season-caption season-panel" id="seasonCaption" hidden aria-live="polite"></div>
       <div class="season-pick season-panel" id="seasonPick" hidden></div>
       <div class="season-empty season-panel" id="seasonEmpty" hidden></div>`;
@@ -120,17 +125,22 @@ MKNexus.SeasonReport = (function () {
   }
 
   /* ---- Map -----------------------------------------------------------------
-     Flat: coloured areas. 3D: each department rises from the map, as high as
-     the tons it delivered; the clear glass on top is what the plan still
-     misses. Heights are feature states, so a new day or period grows the same
-     blocks in place without reloading any geometry. */
+     Flat: coloured areas. 3D: each department stands on a low dark base and
+     rises as high as the tons it delivered; the clear glass on top is what the
+     plan still misses. Before the first delivery of a season everything is
+     green glass, as high as the plan, with dashed routes to the factory.
+     Heights are feature states, so a new day or period grows the same blocks
+     in place without reloading any geometry. */
   const FACTORY = [30.54759, 27.81498];
   const calm = () => MKNexus.Utils.prefersReducedMotion();
   const wideScreen = () => MKNexus.ScreenFit.layoutWidth() > 900;
   let solid3d = wideScreen(); // phones start flat
   const TURNS = [-96, -74, -112, -62]; // 3D looks west: the valley lies side-on in front, the desert behind; the meeting moves between these
   let turn = TURNS[0];
+  const BLOCKS = ['base', 'solid-1', 'solid-2', 'solid-3', 'lid']; // from the ground up: darker below, lighter above
   const heights = new Map(); // id -> [actual, plan] in metres, as drawn now
+  let stand = 0; // metres: the base under every block
+  let waiting = false; // nothing delivered yet this season
   let beacon = 0; // metres: in 3D the factory shines above the blocks around it
   let factory = null;
   let goals = new Map(); // the same, when they have settled
@@ -145,7 +155,7 @@ MKNexus.SeasonReport = (function () {
         sources: { sat: { type: 'raster', tileSize: 256, tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] } },
         layers: [
           { id: 'bg', type: 'background', paint: { 'background-color': '#06170f' } },
-          { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.6, 'raster-brightness-max': 0.43, 'raster-contrast': 0.25, 'raster-fade-duration': 150 } },
+          { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.35, 'raster-brightness-max': 0.4, 'raster-contrast': 0.3, 'raster-fade-duration': 150 } },
           { id: 'tint', type: 'background', paint: { 'background-color': '#00332b', 'background-opacity': 0.34 } },
         ],
       },
@@ -154,18 +164,22 @@ MKNexus.SeasonReport = (function () {
     map.once('style.load', () => {
       const empty = { type: 'FeatureCollection', features: [] };
       const shown = ['==', ['get', 'active'], 1];
-      const high = (i) => ['number', ['feature-state', i ? 'plan' : 'actual'], 0];
+      const high = (name) => ['number', ['feature-state', name], 0];
       map.addSource('shapes', { type: 'geojson', data: empty, promoteId: 'id', tolerance: 0.15 });
       map.addSource('points', { type: 'geojson', data: empty });
       map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.34, position: [1.4, 205, 42] });
       const line = (id, paint) => map.addLayer({ id, type: 'line', source: 'shapes', filter: ['!=', ['get', 'round'], 1], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint });
       map.addLayer({ id: 'shapes-fill', type: 'fill', source: 'shapes', filter: ['!=', ['get', 'round'], 1], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'opacity'], 'fill-antialias': false } });
-      line('shapes-glow', { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 7, 9, 20], 'line-blur': ['interpolate', ['linear'], ['zoom'], 5, 6, 9, 17], 'line-opacity': ['*', ['get', 'active'], 0.6] });
-      line('shapes-line', { 'line-color': ['get', 'rim'], 'line-width': 1.5, 'line-opacity': ['case', shown, 0.95, 0.3] });
-      map.addLayer({ id: 'points', type: 'circle', source: 'points', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': ['get', 'color'], 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': ['get', 'rim'], 'circle-stroke-width': 1.5 } });
-      map.addLayer({ id: 'solid', type: 'fill-extrusion', source: 'shapes', filter: shown, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['*', high(0), 0.985], 'fill-extrusion-opacity': 0.93 } });
-      map.addLayer({ id: 'lid', type: 'fill-extrusion', source: 'shapes', filter: shown, paint: { 'fill-extrusion-color': ['get', 'rim'], 'fill-extrusion-base': ['*', high(0), 0.985], 'fill-extrusion-height': high(0), 'fill-extrusion-opacity': 0.9, 'fill-extrusion-vertical-gradient': false } });
-      map.addLayer({ id: 'glass', type: 'fill-extrusion', source: 'shapes', filter: shown, paint: { 'fill-extrusion-color': '#dffdf2', 'fill-extrusion-base': ['min', ['*', high(0), 1.003], high(1)], 'fill-extrusion-height': high(1), 'fill-extrusion-opacity': 0.24, 'fill-extrusion-vertical-gradient': false } });
+      line('shapes-glow', { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 11, 9, 30], 'line-blur': ['interpolate', ['linear'], ['zoom'], 5, 8, 9, 24], 'line-opacity': ['*', ['get', 'active'], 0.85] });
+      line('shapes-edge', { 'line-color': '#01140c', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 3.5, 9, 7], 'line-opacity': ['*', ['get', 'active'], 0.7] });
+      line('shapes-line', { 'line-color': ['get', 'rim'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 2, 9, 4], 'line-opacity': ['case', shown, 1, 0.3] });
+      map.addLayer({ id: 'points', type: 'circle', source: 'points', paint: { 'circle-radius': ['get', 'radius'], 'circle-color': ['get', 'color'], 'circle-opacity': ['get', 'opacity'], 'circle-stroke-color': ['get', 'rim'], 'circle-stroke-width': 2.5 } });
+      const block = (id, from, to, paint) => map.addLayer({ id, type: 'fill-extrusion', source: 'shapes', filter: shown, paint: { 'fill-extrusion-base': from, 'fill-extrusion-height': to, ...paint } });
+      const level = (k) => ['+', high('stand'), ['*', ['-', high('actual'), high('stand')], k]];
+      block('base', 0, high('stand'), { 'fill-extrusion-color': ['get', 'deep'] });
+      [[0, 0.34, 'low'], [0.34, 0.68, 'mid'], [0.68, 1, 'color']].forEach(([from, to, tone], i) => block(`solid-${i + 1}`, level(from), level(to), { 'fill-extrusion-color': ['get', tone] }));
+      block('lid', high('lid0'), high('lid1'), { 'fill-extrusion-color': ['get', 'top'], 'fill-extrusion-vertical-gradient': false });
+      block('glass', high('glass0'), high('glass1'), { 'fill-extrusion-color': '#dffdf2', 'fill-extrusion-opacity': 0.26, 'fill-extrusion-vertical-gradient': false });
       sky = map.getContainer().querySelector('.maplibregl-canvas').insertAdjacentElement('afterend', document.createElement('canvas'));
       sky.className = 'season-sky';
       const sign = document.createElement('div');
@@ -186,7 +200,7 @@ MKNexus.SeasonReport = (function () {
     });
     map.on('click', (event) => {
       if (picking) { stopPicking(event.lngLat); return; }
-      const hit = map.queryRenderedFeatures(event.point, { layers: solid3d ? ['solid', 'glass', 'shapes-fill'] : ['points', 'shapes-fill'] })[0];
+      const hit = map.queryRenderedFeatures(event.point, { layers: solid3d ? [...BLOCKS, 'glass', 'shapes-fill'] : ['points', 'shapes-fill'] })[0];
       const unit = hit && S.units.find((item) => item.id === hit.properties.id);
       if (unit && !unit.parent) select(unit.id);
     });
@@ -197,7 +211,7 @@ MKNexus.SeasonReport = (function () {
     root.querySelectorAll('[data-view]').forEach((button) => button.classList.toggle('is-active', (button.dataset.view === '3d') === solid3d));
     root.classList.toggle('is-3d', solid3d);
     if (!mapReady) return;
-    ['solid', 'lid', 'glass'].forEach((id) => map.setLayoutProperty(id, 'visibility', solid3d ? 'visible' : 'none'));
+    [...BLOCKS, 'glass'].forEach((id) => map.setLayoutProperty(id, 'visibility', solid3d ? 'visible' : 'none'));
     map.setLayoutProperty('points', 'visibility', solid3d ? 'none' : 'visible');
     ['dragRotate', 'touchPitch'].forEach((tool) => map[tool][solid3d ? 'enable' : 'disable']());
     map.touchZoomRotate[solid3d ? 'enableRotation' : 'disableRotation']();
@@ -216,7 +230,8 @@ MKNexus.SeasonReport = (function () {
   // Departments; once one is opened, the areas or farmers inside it that have a place.
   function onMap() {
     const inside = openId ? S.children(openId).filter((kid) => shapeOf(kid) || kid.lat != null) : [];
-    return [...S.departments().filter((dep) => !(inside.length && dep.id === openId)), ...inside];
+    const gone = (dep) => dep.closed && !now.ctd[dep.id].some((v) => v != null);
+    return [...S.departments().filter((dep) => !gone(dep) && !(inside.length && dep.id === openId)), ...inside];
   }
   // share of another colour (white: a lighter rim; the dark ground: a department that is not the subject)
   const mixed = (hex, other = '#ffffff', share = 0.55) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - share) + parseInt(other.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
@@ -229,9 +244,16 @@ MKNexus.SeasonReport = (function () {
     const points = [];
     const goal = new Map();
     const active = onMap().filter((unit) => inSector(unit) && (shapeOf(unit) || unit.lat != null));
-    const peak = Math.max(1, ...active.flatMap((unit) => [values[unit.id][0] || 0, values[unit.id][1] || 0]));
+    waiting = !S.departments().some((dep) => now.ctd[dep.id][1]);
+    // Before the first delivery there is only the plan: the pre-season one, or the period's own.
+    const seasonPlan = (unit) => (unit.parent ? unit.plan : S.seasonPlan(unit));
+    const bySeason = waiting && active.some(seasonPlan);
+    const planOf = (unit) => (bySeason ? seasonPlan(unit) : values[unit.id][0]) || 0;
+    const peak = Math.max(1, ...active.flatMap((unit) => [planOf(unit), values[unit.id][1] || 0]));
     const subject = active.filter((unit) => unit.id === openId || unit.parent === openId);
     const tall = subject.length && openId ? Math.min(reach(subject) * 2, reach(active)) : reach(active); // metres for the biggest figure on screen; the scale always starts at zero
+    stand = solid3d ? tall * 0.05 : 0;
+    drawNote(active, bySeason ? 'season plan' : active.some(planOf) ? 'plan' : '');
     markers.forEach((marker) => marker.remove());
     markers = [];
     const shared = new Map(); // units at one place share one label
@@ -239,11 +261,15 @@ MKNexus.SeasonReport = (function () {
       const figure = values[unit.id];
       const p = pct(figure);
       const on = active.includes(unit);
-      const tone = figure[1] == null ? COLOR.none : color(p);
+      const level = figure[1] ? S.level(p) : 'none';
+      const tone = level === 'none' && figure[1] ? ON_MAP.good : ON_MAP[level];
+      const rim = EDGE[level];
       const aside = Boolean(subject.length && openId) && !subject.includes(unit);
-      const properties = { id: unit.id, color: aside ? mixed(tone, '#17352c', 0.68) : tone, rim: !figure[1] ? '#63786f' : aside ? mixed(tone, '#2b473e', 0.5) : mixed(tone), active: on ? 1 : 0, opacity: !on ? 0.05 : solid3d ? 0.3 : figure[1] ? 0.5 : 0.18, radius: 7 + 17 * Math.sqrt((now.ctd[unit.id]?.[1] || 0) / biggest) };
+      // The higher, the brighter: neighbours of one colour stay apart.
+      const top = mixed(rim, aside ? '#17352c' : tone, aside ? 0.7 : (1 - Math.min(1, ((waiting ? planOf(unit) : figure[1]) || 0) / peak)));
+      const properties = { id: unit.id, top, ...Object.fromEntries([['color', 0], ['mid', 0.24], ['low', 0.46], ['deep', 0.68]].map(([name, dark]) => [name, mixed(aside ? mixed(tone, '#17352c', 0.68) : tone, '#032016', dark)])), rim: aside ? mixed(tone, '#2b473e', 0.5) : rim, active: on ? 1 : 0, opacity: !on ? 0.05 : solid3d ? 0.34 : figure[1] ? 0.58 : 0.36, radius: 7 + 17 * Math.sqrt((now.ctd[unit.id]?.[1] || 0) / biggest) };
       const geometry = shapeOf(unit);
-      let spot = unit.lat != null ? [unit.lng, unit.lat] : null;
+      let spot = unit.lat != null && !MKNexus.SeasonShapes.isMiddle(unit) ? [unit.lng, unit.lat] : null;
       if (geometry) { shapes.push({ type: 'Feature', properties, geometry }); spot = spot || middle(geometry); } else if (spot) {
         points.push({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: spot } });
         // In 3D a point is a round tower; the second one at the same place stands inside the first, narrower.
@@ -251,8 +277,9 @@ MKNexus.SeasonReport = (function () {
         shapes.push({ type: 'Feature', properties: { ...properties, round: 1 }, geometry: MKNexus.SeasonShapes.disc(spot, (unit.parent ? 6 : 25) / same) });
       }
       if (!spot || !on) return;
-      goal.set(unit.id, [((figure[1] || 0) / peak) * tall, ((figure[0] || 0) / peak) * tall]);
-      const words = `<div data-id="${unit.id}"><span dir="auto">${esc(S.name(unit))}</span><b style="color:${tone}">${figure[1] == null ? '—' : p == null ? `${fmt(figure[1])} t` : pctText(p)}</b></div>`;
+      goal.set(unit.id, [stand + ((figure[1] || 0) / peak) * tall, stand + (planOf(unit) / peak) * tall]);
+      const planned = waiting && planOf(unit);
+      const words = `<div data-id="${unit.id}"><span dir="auto">${esc(S.name(unit))}</span><b style="color:${level === 'none' ? EDGE.none : tone}">${planned ? (planned < 1000 ? fmt(planned) : `${Number((planned / 1000).toPrecision(3))}K`) : figure[1] == null ? '—' : p == null ? `${fmt(figure[1])} t` : pctText(p)}</b>${!waiting && diff(figure) ? `<small>${diff(figure)}</small>` : ''}</div>`;
       const before = !geometry && shared.get(spot.join());
       if (before) { before.classList.add('is-pair'); before.insertAdjacentHTML('beforeend', words); return; }
       const el = document.createElement('button');
@@ -272,10 +299,24 @@ MKNexus.SeasonReport = (function () {
     points.sort((a, b) => b.properties.radius - a.properties.radius); // two at one place: the smaller stays visible
     map.getSource('points').setData({ type: 'FeatureCollection', features: points });
     goals = goal;
+    map.setPaintProperty('glass', 'fill-extrusion-color', waiting ? '#25f08a' : '#dffdf2');
+    map.setPaintProperty('glass', 'fill-extrusion-opacity', waiting ? 0.5 : 0.26);
     beacon = solid3d ? tall * 1.3 : 0;
     rise(goal);
     declutter();
     flow();
+  }
+
+  // What the map shows right now, in words beside the 3D switch.
+  function drawNote(active, plan) {
+    const idle = active.some((unit) => !figures()[unit.id][1]);
+    $('#seasonNote').textContent = [
+      waiting ? 'No deliveries yet' : '',
+      waiting && plan ? `${solid3d ? 'Height and number' : 'Number'} = ${plan}, tons` : '',
+      solid3d && !waiting ? 'Height = tons. Clear glass = short of plan' : '',
+      idle ? `Dashed line = ${waiting ? 'route to the factory' : 'no deliveries'}` : '',
+    ].filter(Boolean).join('. ');
+    root.classList.toggle('is-waiting', waiting);
   }
 
   /* ---- Height ---- */
@@ -290,21 +331,26 @@ MKNexus.SeasonReport = (function () {
     cancelAnimationFrame(rising);
     const from = new Map([...goal.keys()].map((id) => [id, heights.get(id) || [0, 0]]));
     heights.clear();
-    const set = (t) => {
+    const LAST = 1100 + 90 * goal.size; // one after the other, like a wave
+    const set = (time) => {
+      let n = 0;
       goal.forEach((to, id) => {
+        const t = 1 - (1 - Math.min(1, Math.max(0, (time - 90 * n) / 1100))) ** 4;
+        n += 1;
         const was = from.get(id);
-        const at = [0, 1].map((i) => was[i] + (to[i] - was[i]) * t);
-        heights.set(id, at);
-        map.setFeatureState({ source: 'shapes', id }, { actual: at[0], plan: at[1] });
+        const [actual, plan] = [0, 1].map((i) => was[i] + (to[i] - was[i]) * t);
+        heights.set(id, [actual, plan]);
+        const top = waiting ? Math.max(actual, plan) : actual; // the bright lid
+        const lid = Math.max(stand * 0.2, (top - stand) * 0.015);
+        map.setFeatureState({ source: 'shapes', id }, { stand: Math.min(stand, actual), actual, lid0: top, lid1: top + lid, glass0: waiting ? actual : actual + lid, glass1: waiting ? plan : Math.max(actual + lid, plan) });
       });
       hangLabels();
     };
-    if (!solid3d || calm()) { set(1); return; }
+    if (!solid3d || calm()) { set(LAST); return; }
     const start = performance.now();
     const frame = (time) => {
-      const t = Math.min(1, Math.max(0, (time - start) / 1100));
-      set(1 - (1 - t) ** 4);
-      if (t < 1) rising = requestAnimationFrame(frame); else declutter();
+      set(time - start);
+      if (time - start < LAST) rising = requestAnimationFrame(frame); else declutter();
     };
     set(0);
     rising = requestAnimationFrame(frame);
@@ -316,7 +362,7 @@ MKNexus.SeasonReport = (function () {
     markers.forEach(({ season }, i) => {
       const ground = map.project(markers[i].getLngLat());
       season.pole = 0;
-      const covered = () => { const p = lift(view, ground, topOf(season.id) + season.pole); const front = map.queryRenderedFeatures([p.x, p.y], { layers: ['solid'] })[0]; return front && front.properties.id !== season.id; };
+      const covered = () => { const p = lift(view, ground, topOf(season.id) + season.pole); const front = map.queryRenderedFeatures([p.x, p.y], { layers: BLOCKS })[0]; return front && front.properties.id !== season.id; };
       while (solid3d && beacon && season.pole < beacon && covered()) season.pole += beacon / 8;
     });
   }
@@ -468,6 +514,16 @@ MKNexus.SeasonReport = (function () {
     const to = map.project(FACTORY);
     const most = Math.max(1, ...markers.map((marker) => marker.season.tons));
     const run = flowing ? painted / 1000 : 0;
+    if (flowing && solid3d) { // rings spreading over the ground from the factory
+      for (let k = 0; k < 3; k += 1) {
+        const t = (run * 0.22 + k / 3) % 1;
+
+        g.globalAlpha = (1 - t) ** 2 * 0.8; g.strokeStyle = EDGE.none; g.lineWidth = 2.2 - t;
+        g.beginPath();
+        MKNexus.SeasonShapes.disc(FACTORY, 6 + t * 70).coordinates[0].forEach((point, i) => { const p = map.project(point); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); });
+        g.stroke();
+      }
+    }
     if (beacon) { // the beam under the factory sign
       const head = lift(view, to, beacon);
       const beam = g.createLinearGradient(head.x, head.y, to.x, to.y);
@@ -489,13 +545,12 @@ MKNexus.SeasonReport = (function () {
         g.globalAlpha = 1; g.fillStyle = '#ffffff';
         g.beginPath(); g.arc(top.x, top.y, 2.2, 0, 7); g.fill();
       }
-      if (!tons) return;
       const from = map.project(marker.getLngLat());
       const dx = to.x - from.x; const dy = to.y - from.y;
       const long = Math.hypot(dx, dy);
-      if (long < 70) return; // next to the factory: no room for a line
+      if (long < 40) return; // next to the factory: no room for a line
       // An arch: up in 3D, sideways when flat.
-      const start = topOf(marker.season.id) * 0.5;
+      const start = topOf(marker.season.id);
       const arch = (long / view.metre) * 0.28;
       const bow = (1 - view.sin) * 0.14;
       const at = (t) => {
@@ -503,10 +558,16 @@ MKNexus.SeasonReport = (function () {
         return lift(view, { x: from.x + dx * t - dy * bow * swell, y: from.y + dy * t + dx * bow * swell }, solid3d ? start * (1 - t) + beacon * t + arch * swell : 0);
       };
       const share = Math.sqrt(tons / most);
-      g.strokeStyle = tone; g.globalAlpha = 0.34; g.lineWidth = 1 + 1.8 * share;
-      g.beginPath();
-      for (let i = 0; i <= 28; i += 1) { const p = at(i / 28); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); }
-      g.stroke();
+      const path = new Path2D();
+      for (let i = 0; i <= 36; i += 1) { const p = at(i / 36); if (i) path.lineTo(p.x, p.y); else path.moveTo(p.x, p.y); }
+      g.strokeStyle = tons ? tone : EDGE.none;
+      if (!tons) { // nothing on the road: only the route
+        g.globalAlpha = 0.14; g.lineWidth = 6; g.stroke(path);
+        g.globalAlpha = 0.85; g.lineWidth = 1.7; g.setLineDash([8, 8]); g.lineDashOffset = -run * 24; g.stroke(path); g.setLineDash([]);
+        return;
+      }
+      g.globalAlpha = 0.2; g.lineWidth = 6 + 5 * share; g.stroke(path);
+      g.globalAlpha = 0.85; g.lineWidth = 1.5 + 1.8 * share; g.stroke(path);
       if (!flowing) return;
       const count = 1 + Math.round(4 * share); // more tons, more trucks on the way
       for (let k = 0; k < count; k += 1) {
@@ -517,7 +578,7 @@ MKNexus.SeasonReport = (function () {
           const p = at(t);
           g.globalAlpha = (1 - tail / 7) * Math.min(1, head * 8, (1 - head) * 8);
           g.fillStyle = tail ? tone : '#ffffff';
-          g.beginPath(); g.arc(p.x, p.y, (tail ? 2.6 : 2.3) * (1 - tail * 0.1), 0, 7); g.fill();
+          g.beginPath(); g.arc(p.x, p.y, (tail ? 3.6 : 3.8) * (1 - tail * 0.1), 0, 7); g.fill();
         }
       }
     });
@@ -643,7 +704,7 @@ MKNexus.SeasonReport = (function () {
     const kidRow = (kid) => {
       const v = values[kid.id];
       const p = v[0] ? pct(v) : period === 'ctd' ? S.percent(v[1], kid.plan) : null;
-      return `<li class="season-kid"><span dir="auto">${esc(S.name(kid))}</span><span>${fmt(v[1])} t${p == null ? '' : ` · <i class="season-dot is-${S.level(p)}"></i><b>${pctText(p)}</b>${v[0] ? '' : ' of pre-season'}`}</span></li>`;
+      return `<li class="season-kid"><span dir="auto">${esc(S.name(kid))}</span><span>${fmt(v[1])} t${diff(v) ? ` · ${diff(v)}` : ''}${p == null ? '' : ` · <i class="season-dot is-${S.level(p)}"></i><b>${pctText(p)}</b>${v[0] ? '' : ' of pre-season'}`}</span></li>`;
     };
     const row = (dep) => {
       const v = values[dep.id];
@@ -653,18 +714,18 @@ MKNexus.SeasonReport = (function () {
       const noPlace = !shapeOf(dep) && dep.lat == null;
       return `<li><button type="button" class="season-dep ${isOpenRow ? 'is-active' : ''}" data-unit="${dep.id}" aria-expanded="${isOpenRow}">
         <span class="season-dep__top"><span dir="auto"><b>${esc(S.name(dep))}</b>${dep.ar && dep.en ? ` <small dir="auto">${esc(dep.en)}</small>` : ''}</span><b>${v[1] == null ? '—' : fmt(v[1])}</b></span>
-        ${v[1] == null && v[0] == null ? '<span class="season-row"><span>No deliveries</span></span>' : `${bar(p)}<span class="season-row"><span>Plan ${fmt(v[0])} · ${fmt(v[2])} trucks</span><span class="season-pct"><i class="season-dot is-${S.level(p)}"></i>${pctText(p)}</span></span>`}</button>
+        ${v[1] == null && v[0] == null ? '<span class="season-row"><span>No deliveries</span></span>' : `${bar(p)}<span class="season-row"><span>Plan ${fmt(v[0])} · ${fmt(v[2])} trucks</span><span class="season-pct">${diff(v) ? `<b class="season-diff">${diff(v)}</b>` : ''}<i class="season-dot is-${S.level(p)}"></i>${pctText(p)}</span></span>`}</button>
         ${isOpenRow ? `<ul class="season-kids">${kids.map(kidRow).join('') || `<li class="season-kid season-muted">${dep.sector === 'mech' ? 'No farmers added yet' : 'No areas inside it'}</li>`}${noPlace ? '<li class="season-kid season-muted">Not placed on the map yet (Departments)</li>' : ''}</ul>` : ''}</li>`;
     };
     const block = (key) => {
       const list = deps().filter((dep) => dep.sector === key && dep.inTotal);
       if (!list.length) return '';
       const sum = S.total(values, key);
-      return `<li class="season-row season-head"><span>${SECTOR[key]}</span><span>${fmt(sum[1])} t · ${pctText(pct(sum))}</span></li>${list.map(row).join('')}`;
+      return `<li class="season-row season-head"><span>${SECTOR[key]}</span><span>${fmt(sum[1])} t${diff(sum) ? ` · <b>${diff(sum)}</b>` : ''} · ${pctText(pct(sum))}</span></li>${list.map(row).join('')}`;
     };
     const outside = deps().filter((dep) => !dep.inTotal);
     $('#seasonList').innerHTML = `<h2>Departments against plan</h2><ul class="season-list">${block('trad')}${block('mech')}${outside.length ? `<li class="season-row season-head"><span>Not in the total</span></li>${outside.map(row).join('')}` : ''}</ul>
-      <div class="season-total"><span>${sector === 'all' ? 'OBS grand total' : `${SECTOR[sector]} total`}</span><span>${fmt(total[1])} t · ${pctText(pct(total))}</span></div>`;
+      <div class="season-total"><span>${sector === 'all' ? 'OBS grand total' : `${SECTOR[sector]} total`}</span><span>${fmt(total[1])} t · ${pctText(pct(total))}${diff(total) ? `<small>${diff(total)} against plan</small>` : ''}</span></div>`;
     const ul = $('.season-list');
     ul.scrollTop = scroll;
     const active = ul.querySelector('.season-dep.is-active')?.closest('li');

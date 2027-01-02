@@ -137,9 +137,9 @@
 .season-tag { border-color: color-mix(in srgb, var(--tone, #fff) 55%, transparent); }
 .season-factory { z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid #fff; border-radius: 50%; background: #0b5c46; color: #fff; font-size: 13px; box-shadow: 0 0 0 5px rgba(196, 255, 233, 0.22), 0 0 26px rgba(82, 201, 155, 0.9); }
 .season-factory span { position: absolute; top: 36px; padding: 1px 7px; border-radius: 6px; background: rgba(4, 18, 14, 0.8); font: 600 11px var(--font-body); white-space: nowrap; }
-.season-key { position: absolute; left: calc(var(--geo-gap) * 2 + 340px); bottom: var(--geo-gap); z-index: 3; display: flex; align-items: center; gap: 14px; padding: 6px 14px 6px 6px; border-radius: 15px; }
+.season-key { position: absolute; left: calc(var(--geo-gap) * 2 + 340px); bottom: var(--geo-gap); z-index: 3; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 390px - 340px - var(--geo-gap) * 4); padding: 6px 14px 6px 6px; border-radius: 15px; }
 .season-key p { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--text-secondary); } .season-key span { white-space: nowrap; }
-.season:not(.is-3d) .season-key__3d, .geo-module.is-presentation .season-key, .season.is-empty :is(.season-key, .season-factory) { display: none; }
+.season-key__note:empty, .season.is-waiting .season-key p span:not(.season-key__note), .geo-module.is-presentation .season-key, .season.is-empty :is(.season-key, .season-factory) { display: none; }
 @media (max-width: 1500px) { .season-key { left: calc(var(--geo-gap) * 2 + 310px); max-width: calc(100% - 340px - 310px - var(--geo-gap) * 4); } }
 @media (max-width: 1180px) { .season-key { left: calc(var(--geo-gap) * 2 + 280px); max-width: calc(100% - 290px - 280px - var(--geo-gap) * 4); } .season-key p { display: none; } .season-key { padding-inline-end: 6px; } }
 @media (max-width: 900px) { .season-key { position: relative; order: 1; left: auto; bottom: auto; justify-content: center; margin: 8px 8px 0; max-width: none; } .season-key p { display: flex; } }
@@ -147,4 +147,10 @@
 .season-north { position: relative; margin-inline-start: 2px; color: #c4ffe9; font-size: 15px; transform: rotate(var(--north, -45deg)); }
 .season-north__n { margin-inline-start: -9px; color: #c4ffe9; font-size: 12px; } .season:not(.is-3d) :is(.season-north, .season-north__n) { display: none; }
 .season-tag.is-aside { opacity: 0.62; }
+.season-key .season-key__note { white-space: normal; }
+.season-key .is-good { background: #22e07f; } .season-key .is-near { background: #ffb52e; } .season-key .is-bad { background: #ff6252; }
 @media (max-width: 1500px) { .season-factory span { display: none; } }
+/* Tons above or below the plan. */
+.season-tag small { display: block; color: #fff; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.season-diff { margin-inline-end: 10px; color: #fff; font-variant-numeric: tabular-nums; } .season-pct { white-space: nowrap; }
+.season-total small { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 600; text-align: end; }

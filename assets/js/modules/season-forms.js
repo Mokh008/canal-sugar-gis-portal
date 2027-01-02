@@ -316,6 +316,7 @@ MKNexus.SeasonForms = (function () {
     const kinds = { 'governorate-group': 'Governorate', administration: 'Administration', district: 'District' };
 
     function place(unit) {
+      if (MKNexus.SeasonShapes.isMiddle(unit)) return '<span class="season-muted">Middle Minia area</span>';
       const chosen = unit.shape ? `s:${unit.shape}` : unit.lat != null ? 'point' : '';
       return `<select data-field="place" aria-label="Place on the map"><option value="">Not on the map</option>${unit.lat != null ? `<option value="point" ${chosen === 'point' ? 'selected' : ''}>Point ${unit.lat.toFixed(2)}, ${unit.lng.toFixed(2)}</option>` : ''}<option value="pick">Click a point on the map…</option>${unit.shape && !MKNexus.SeasonShapes.has(unit.shape) && !places.some((item) => item.id === unit.shape) ? `<option value="s:${esc(unit.shape)}" selected>${esc(unit.shape)}</option>` : ''}<optgroup label="Daily report areas">${MKNexus.SeasonShapes.list().map((item) => `<option value="s:${item.id}" ${chosen === `s:${item.id}` ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</optgroup>${Object.entries(kinds).map(([type, title]) => `<optgroup label="${title}">${places.filter((item) => item.type === type).map((item) => `<option value="s:${esc(item.id)}" ${chosen === `s:${item.id}` ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
     }
