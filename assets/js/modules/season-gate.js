@@ -7,8 +7,8 @@ window.MKNexus = window.MKNexus || {};
    site starts as fast as it did without them; season-report.js then takes
    over this object. Changed one of these files? Raise its ?v= here. */
 MKNexus.SeasonReport = (function () {
-  const STYLE = 'assets/css/season-report.css?v=4';
-  const SCRIPTS = ['assets/js/core/data/season-shapes.js?v=3', 'assets/js/core/data/season-store.js?v=1', 'assets/js/modules/season-forms.js?v=3', 'assets/js/modules/season-report.js?v=4'];
+  const STYLE = 'assets/css/season-report.css?v=5';
+  const SCRIPTS = ['assets/js/core/data/season-shapes.js?v=3', 'assets/js/core/data/season-store.js?v=1', 'assets/js/modules/season-forms.js?v=3', 'assets/js/modules/season-report.js?v=5'];
   let host = null; // the geo module's root
   let loading = null;
 

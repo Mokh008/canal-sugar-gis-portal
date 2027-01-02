@@ -144,8 +144,6 @@
 @media (max-width: 1180px) { .season-key { left: calc(var(--geo-gap) * 2 + 280px); max-width: calc(100% - 290px - 280px - var(--geo-gap) * 4); } .season-key p { display: none; } .season-key { padding-inline-end: 6px; } }
 @media (max-width: 900px) { .season-key { position: relative; order: 1; left: auto; bottom: auto; justify-content: center; margin: 8px 8px 0; max-width: none; } .season-key p { display: flex; } }
 .season-sky { background: radial-gradient(ellipse at 52% 54%, transparent 34%, rgba(1, 14, 11, 0.6) 95%); }
-.season-north { position: relative; margin-inline-start: 2px; color: #c4ffe9; font-size: 15px; transform: rotate(var(--north, -45deg)); }
-.season-north__n { margin-inline-start: -9px; color: #c4ffe9; font-size: 12px; } .season:not(.is-3d) :is(.season-north, .season-north__n) { display: none; }
 .season-tag.is-aside { opacity: 0.62; }
 .season-key .season-key__note { white-space: normal; }
 .season-key .is-good { background: #22e07f; } .season-key .is-near { background: #ffb52e; } .season-key .is-bad { background: #ff6252; }
@@ -154,3 +152,13 @@
 .season-tag small { display: block; color: #fff; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .season-diff { margin-inline-end: 10px; color: #fff; font-variant-numeric: tabular-nums; } .season-pct { white-space: nowrap; }
 .season-total small { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 600; text-align: end; }
+/* Turning the 3D view. */
+.season-turn { position: absolute; top: calc(var(--geo-gap) + 66px); right: calc(var(--geo-gap) * 2 + 390px); z-index: 3; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 30px; }
+.season-turn button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: #c4ffe9; font-size: 16px; cursor: pointer; } .season-turn button:hover { background: rgba(196, 255, 233, 0.14); }
+.season-turn .season-dial { border: 2px solid rgba(109, 255, 174, 0.55); background: #06271c; cursor: ew-resize; touch-action: none; }
+.season-dial span { position: relative; display: grid; align-items: end; justify-items: center; width: 34px; height: 34px; padding-bottom: 3px; font: 700 12px/1 var(--font-body); color: #fff; transform: rotate(var(--north, 0deg)); pointer-events: none; }
+.season-dial span::before { content: ''; position: absolute; top: 1px; border: 6px solid transparent; border-top: 0; border-bottom: 14px solid #6dffae; }
+.season:not(.is-3d) .season-turn, .season.is-empty .season-turn { display: none; }
+@media (max-width: 1500px) { .season-turn { right: calc(var(--geo-gap) * 2 + 340px); } }
+@media (max-width: 1180px) { .season-turn { right: calc(var(--geo-gap) * 2 + 290px); } }
+@media (max-width: 900px) { .season-turn { top: 8px; right: 8px; } }

@@ -67,7 +67,7 @@ MKNexus.SeasonReport = (function () {
       </div>
       <section class="season-left season-panel"><div class="geo-modes-slot"></div><div id="seasonFigures"></div></section>
       <section class="season-right season-panel" id="seasonList"></section>
-      <div class="season-key season-panel"><div class="season-seg" role="group" aria-label="Map view"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d">2D</button></div><i class="fa-solid fa-location-arrow season-north" title="North" aria-hidden="true"></i><b class="season-north__n" title="North">N</b><p><span><i class="season-dot is-good"></i>95% or more</span><span><i class="season-dot is-near"></i>90 to 94%</span><span><i class="season-dot is-bad"></i>Below 90%</span><span class="season-key__note" id="seasonNote"></span></p></div>
+      <div class="season-key season-panel"><div class="season-seg" role="group" aria-label="Map view"><button type="button" data-view="3d">3D</button><button type="button" data-view="2d">2D</button></div><p><span><i class="season-dot is-good"></i>95% or more</span><span><i class="season-dot is-near"></i>90 to 94%</span><span><i class="season-dot is-bad"></i>Below 90%</span><span class="season-key__note" id="seasonNote"></span></p></div>
       <div class="season-caption season-panel" id="seasonCaption" hidden aria-live="polite"></div>
       <div class="season-pick season-panel" id="seasonPick" hidden></div>
       <div class="season-empty season-panel" id="seasonEmpty" hidden></div>`;
@@ -137,6 +137,8 @@ MKNexus.SeasonReport = (function () {
   let solid3d = wideScreen(); // phones start flat
   const TURNS = [-96, -74, -112, -62]; // 3D looks west: the valley lies side-on in front, the desert behind; the meeting moves between these
   let turn = TURNS[0];
+  let moved = false; // the user dragged or zoomed the map since it was last framed
+  let swung = false; // the press on the compass was a drag, not a click
   const BLOCKS = ['base', 'solid-1', 'solid-2', 'solid-3', 'lid']; // from the ground up: darker below, lighter above
   const heights = new Map(); // id -> [actual, plan] in metres, as drawn now
   let stand = 0; // metres: the base under every block
@@ -187,6 +189,10 @@ MKNexus.SeasonReport = (function () {
       sign.title = 'Canal Sugar factory';
       sign.innerHTML = '<i class="fa-solid fa-industry"></i><span>Canal Sugar factory</span>';
       factory = new maplibregl.Marker({ element: sign, anchor: 'center' }).setLngLat(FACTORY).addTo(map);
+      map.getContainer().appendChild(compass());
+      map.on('dragstart', () => { moved = true; });
+      map.on('zoomstart', (event) => { if (event.originalEvent) moved = true; });
+      map.on('rotateend', (event) => { if (event.originalEvent) turn = map.getBearing(); });
       map.on('move', hangLabels);
       map.on('moveend', declutter);
       map.on('resize', declutter);
@@ -204,6 +210,33 @@ MKNexus.SeasonReport = (function () {
       const unit = hit && S.units.find((item) => item.id === hit.properties.id);
       if (unit && !unit.parent) select(unit.id);
     });
+  }
+
+  /* ---- Turning the 3D view: two arrows, and a compass to drag. A click on
+     the compass goes back to the opening view. */
+  function compass() {
+    const el = document.createElement('div');
+    el.className = 'season-turn season-panel';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'Turn the map');
+    el.innerHTML = '<button type="button" data-rotate="30" title="Turn left" aria-label="Turn left"><i class="fa-solid fa-rotate-left"></i></button><button type="button" class="season-dial" data-rotate="0" title="Drag to turn, click for the opening view" aria-label="Back to the opening view"><span>N</span></button><button type="button" data-rotate="-30" title="Turn right" aria-label="Turn right"><i class="fa-solid fa-rotate-right"></i></button>';
+    const dial = el.querySelector('.season-dial');
+    let from = null;
+    dial.addEventListener('pointerdown', (event) => { from = { x: event.clientX, bearing: map.getBearing() }; swung = false; dial.setPointerCapture(event.pointerId); });
+    dial.addEventListener('pointermove', (event) => {
+      if (!from) return;
+      const by = event.clientX - from.x;
+      if (!swung && Math.abs(by) < 5) return;
+      swung = true;
+      map.jumpTo({ bearing: from.bearing + by * 0.6 });
+    });
+    ['pointerup', 'pointercancel'].forEach((name) => dial.addEventListener(name, () => { from = null; if (swung) turn = map.getBearing(); }));
+    return el;
+  }
+  function rotate(by) {
+    if (!by) { if (swung) { swung = false; return; } turn = TURNS[0]; fit(700); return; }
+    turn += by;
+    if (moved) map.easeTo({ bearing: turn, duration: calm() ? 0 : 600 }); else fit(700); // never undo the user's own zoom
   }
 
   function setView(to3d, first = false) {
@@ -401,7 +434,7 @@ MKNexus.SeasonReport = (function () {
   // Keeps each label at its distance from its place, or from the top of its block, while things move.
   function hangLabels() {
     if (!hasSize()) return;
-    root.style.setProperty('--north', `${-map.getBearing() - 45}deg`); // the icon itself points north-east
+    root.style.setProperty('--north', `${-map.getBearing()}deg`);
     const view = camera();
     const base = map.project(FACTORY);
     const light = lift(view, base, beacon);
@@ -438,6 +471,7 @@ MKNexus.SeasonReport = (function () {
     const spots = markers.map((marker) => lift(view, map.project(marker.getLngLat()), topOf(marker.season.id) + marker.season.pole));
     const sign = lift(view, map.project(FACTORY), beacon);
     const placed = [{ x: sign.x - 17, y: sign.y - 17, w: 34, h: 34 }, ...(MKNexus.ScreenFit.layoutWidth() > 1500 ? [{ x: sign.x - 70, y: sign.y + 18, w: 140, h: 20 }] : [])];
+    if (solid3d) { const box = root.querySelector('.season-turn').getBoundingClientRect(); placed.push({ x: (box.left - frame.left) / scale, y: (box.top - frame.top) / scale, w: box.width / scale, h: box.height / scale }); }
     const lines = [];
     const corners = areas.length ? areas.flatMap((area) => area.rings.flat()).map(([x]) => x) : spots.map((p) => p.x);
     const middleX = corners.length ? (Math.min(...corners) + Math.max(...corners)) / 2 : 0;
@@ -596,6 +630,7 @@ MKNexus.SeasonReport = (function () {
     let units = unit ? placed([unit, ...S.children(unit.id)]) : [];
     if (!units.length) units = placed(S.departments().filter(inSector)); // also for a department with no place yet
     if (!units.length) return;
+    moved = false;
     const frame = map.getContainer();
     const [w, h] = [frame.offsetWidth, frame.offsetHeight];
     const edge = (selector) => root.querySelector(selector).offsetWidth + 50;
@@ -784,6 +819,7 @@ MKNexus.SeasonReport = (function () {
     else if (button.dataset.period) { period = button.dataset.period; draw(); }
     else if (button.dataset.sector) { sector = button.dataset.sector; openId = null; draw(); fit(); }
     else if (button.dataset.unit) select(button.dataset.unit);
+    else if (button.dataset.rotate) rotate(Number(button.dataset.rotate));
     else if (button.dataset.view) setView(button.dataset.view === '3d');
     else if (go === 'day') F.openDay(root, { date, onSaved: (day) => { if (day !== S.OPENING && day <= S.today()) date = day; compute(); draw(); } });
     else if (go === 'units') seasonMenu();
