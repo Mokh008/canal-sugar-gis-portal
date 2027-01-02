@@ -14,23 +14,24 @@ window.MKNexus = window.MKNexus || {};
 MKNexus.SeasonStore = (function () {
   const CACHE_KEY = 'mknexus_season_v1';
   const OPENING = '0000-00-00';
-  const FIELDS = ['plan', 'actual', 'trucks'];
+  const FIELDS = ['plan', 'actual', 'trucks', 'sugar', 'tare']; // the last two are percentages: averaged by tons, never added up
+  const RATE = 3; // the first of them
   const GOOD = 95;
   const NEAR = 90;
 
   let state = { season: '', seasons: [], units: [], daily: [] };
-  let days = new Map(); // date -> Map(unitId -> [plan, actual, trucks])
+  let days = new Map(); // date -> Map(unitId -> one value per field)
 
   function index() {
     days = new Map();
     state.daily.forEach(([date, unit, ...values]) => {
       if (!days.has(date)) days.set(date, new Map());
-      days.get(date).set(unit, values);
+      days.get(date).set(unit, FIELDS.map((_, f) => values[f] ?? null));
     });
   }
   function keep() { try { localStorage.setItem(CACHE_KEY, JSON.stringify(state)); } catch { /* too big or blocked: it just loads from the server next time */ } }
   function adopt(data) {
-    state = { season: data.season || '', seasons: data.seasons || [], units: (data.units || []).slice().sort((a, b) => a.order - b.order), daily: data.daily || [] };
+    state = { season: data.season || '', seasons: data.seasons || [], units: (data.units || []).slice().sort((a, b) => a.order - b.order), daily: data.daily || [], quality: Boolean(data.quality) };
     index();
   }
   function showCached() { try { const data = JSON.parse(localStorage.getItem(CACHE_KEY)); if (data) adopt(data); } catch { /* unreadable cache = no cache */ } }
@@ -42,14 +43,16 @@ MKNexus.SeasonStore = (function () {
   async function saveUnits(season, units) {
     await MKNexus.ApiClient.saveSeasonUnits({ season, units });
     const same = season === state.season;
-    adopt({ season, seasons: state.seasons.includes(season) ? state.seasons : [...state.seasons, season], units: units.map((unit, i) => ({ ...unit, order: i + 1 })), daily: same ? state.daily : [] });
+    adopt({ season, seasons: state.seasons.includes(season) ? state.seasons : [...state.seasons, season], units: units.map((unit, i) => ({ ...unit, order: i + 1 })), daily: same ? state.daily : [], quality: state.quality });
     keep();
   }
   async function saveDaily(entries) {
+    // A server without these two would drop them without a word.
+    if (!state.quality && entries.some((entry) => 'sugar' in entry || 'tare' in entry)) throw new Error('sugar and tare need the new season.gs on the server. Update it, then refresh this page.');
     const result = await MKNexus.ApiClient.saveSeasonDaily({ season: state.season, entries });
     entries.forEach((entry) => {
       let row = state.daily.find((item) => item[0] === entry.date && item[1] === entry.unit);
-      if (!row) { row = [entry.date, entry.unit, null, null, null]; state.daily.push(row); }
+      if (!row) { row = [entry.date, entry.unit, ...FIELDS.map(() => null)]; state.daily.push(row); }
       FIELDS.forEach((field, i) => { if (field in entry) row[i + 2] = entry[field]; });
     });
     index();
@@ -59,11 +62,20 @@ MKNexus.SeasonStore = (function () {
 
   const departments = () => state.units.filter((unit) => !unit.parent);
   const children = (id) => state.units.filter((unit) => unit.parent === id);
-  const raw = (date, id) => days.get(date)?.get(id) || [null, null, null];
+  const raw = (date, id) => days.get(date)?.get(id) || FIELDS.map(() => null);
   const hasData = (id) => state.daily.some((row) => row[1] === id && row.slice(2).some((value) => value != null));
   const name = (unit) => unit.ar || unit.en;
 
   const add = (a, b) => (b == null ? a : (a || 0) + b);
+  // Several rows as one: tons and trucks add up; sugar and tare are averages
+  // weighted by the tons received, so a small delivery counts for little.
+  function combine(list) {
+    return FIELDS.map((_, f) => {
+      if (f < RATE) return list.reduce((sum, row) => add(sum, row[f]), null);
+      const known = list.filter((row) => row[f] != null && row[1] > 0);
+      return known.length ? known.reduce((sum, row) => sum + row[f] * row[1], 0) / known.reduce((sum, row) => sum + row[1], 0) : null;
+    });
+  }
   // One day, areas added up into their departments.
   function dayFigures(date) {
     const out = {};
@@ -71,17 +83,15 @@ MKNexus.SeasonStore = (function () {
       const own = raw(date, dep.id);
       const kids = children(dep.id);
       kids.forEach((kid) => { out[kid.id] = raw(date, kid.id); });
-      out[dep.id] = own.map((value, f) => (value != null ? value : kids.reduce((sum, kid) => add(sum, out[kid.id][f]), null)));
+      const sum = combine(kids.map((kid) => out[kid.id]));
+      out[dep.id] = own.map((value, f) => value ?? sum[f]);
     });
     return out;
   }
   function toDate(date) {
     const out = {};
-    state.units.forEach((unit) => { out[unit.id] = [null, null, null]; });
-    [...days.keys()].filter((day) => day <= date).forEach((day) => {
-      const one = dayFigures(day);
-      Object.keys(one).forEach((id) => { out[id] = out[id].map((value, f) => add(value, one[id][f])); });
-    });
+    const list = [...days.keys()].filter((day) => day <= date).map(dayFigures);
+    state.units.forEach((unit) => { out[unit.id] = combine(list.map((one) => one[unit.id]).filter(Boolean)); });
     return out;
   }
   function seasonPlan(dep) {
@@ -90,8 +100,7 @@ MKNexus.SeasonStore = (function () {
   }
   // sector: 'trad' | 'mech' | 'all'. Departments kept out of the total are skipped.
   function total(figures, sector = 'all', only) {
-    return departments().filter((dep) => dep.inTotal && (sector === 'all' || dep.sector === sector) && (!only || only(dep)))
-      .reduce((sum, dep) => sum.map((value, f) => add(value, figures[dep.id][f])), [null, null, null]);
+    return combine(departments().filter((dep) => dep.inTotal && (sector === 'all' || dep.sector === sector) && (!only || only(dep))).map((dep) => figures[dep.id]));
   }
   function totalSeasonPlan(sector = 'all', only) {
     return departments().filter((dep) => dep.inTotal && (sector === 'all' || dep.sector === sector) && (!only || only(dep))).reduce((sum, dep) => add(sum, seasonPlan(dep)), null);
@@ -116,7 +125,7 @@ MKNexus.SeasonStore = (function () {
   const newId = () => `U${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
 
   return {
-    OPENING, FIELDS, get season() { return state.season; }, get seasons() { return state.seasons; }, get units() { return state.units; },
+    OPENING, FIELDS, RATE, combine, get season() { return state.season; }, get seasons() { return state.seasons; }, get units() { return state.units; },
     showCached, load, saveUnits, saveDaily, departments, children, raw, hasData, name, dayFigures, toDate, seasonPlan, total, totalSeasonPlan,
     daysWithActual, realDays, lastDay, percent, level, shift, today, label, newId,
   };

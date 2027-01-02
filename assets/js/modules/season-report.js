@@ -39,6 +39,9 @@ MKNexus.SeasonReport = (function () {
   const signed = (v) => { const r = Math.round(v); return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toLocaleString('en-US')}`; };
   // Tons above (+) or below (−) the plan; nothing to say without a plan or a delivery.
   const diff = ([plan, actual]) => (plan && actual != null ? `${signed(actual - plan)} t` : '');
+  const rate = (v) => (v == null ? '—' : `${v.toFixed(2)}%`);
+  // Sugar and tare in words, when they were entered.
+  const quality = (v, sep = ' · ') => [v[3] == null ? '' : `Sugar ${rate(v[3])}`, v[4] == null ? '' : `Tare ${rate(v[4])}`].filter(Boolean).join(sep);
   const pct = ([plan, actual]) => S.percent(actual, plan);
   const pctText = (p) => (p == null ? '—' : `${Math.round(p)}%`);
   const color = (p) => COLOR[S.level(p)];
@@ -691,6 +694,10 @@ MKNexus.SeasonReport = (function () {
       const ahead = list.filter((dep) => now.ctd[dep.id][0]).sort((a, b) => gap(b, now.ctd) - gap(a, now.ctd))[0];
       if (ahead && gap(ahead, now.ctd) > 0) out.push(['good', `${who(ahead)} is furthest ahead: ${signed(gap(ahead, now.ctd))} t.`]);
     }
+    const tare = list.map((dep) => [dep, figures()[dep.id][4]]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
+    if (tare.length > 1) out.push(['none', `${who(tare[0][0])} has the highest tare: ${rate(tare[0][1])}.`]);
+    const sugar = list.map((dep) => [dep, figures()[dep.id][3]]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
+    if (sugar.length > 1) out.push(['none', `${who(sugar[0][0])} has the highest sugar: ${rate(sugar[0][1])}.`]);
     return out;
   }
   const gap = (dep, values) => (values[dep.id][1] || 0) - (values[dep.id][0] || 0);
@@ -725,7 +732,7 @@ MKNexus.SeasonReport = (function () {
       <p class="season-big">${fmt(total[1])} <small>t</small></p>
       <p class="season-state"><i class="season-dot is-${S.level(p)}"></i>${p == null ? 'No plan entered' : `${pctText(p)} of plan · ${WORD[S.level(p)]}`}</p>${bar(p)}
       <div class="season-row"><span>Plan ${fmt(total[0])} t</span><span>${total[0] == null ? '' : `${signed((total[1] || 0) - total[0])} t`}</span></div>
-      <div class="season-tiles">${tile('Trucks', fmt(total[2]))}${tile('Average load', total[2] && total[1] ? `${(total[1] / total[2]).toFixed(1)} t` : '—')}${period === 'day' ? tile('Campaign to date', fmt(toDate[1])) + tile('Campaign vs plan', pctText(pct(toDate))) : tile('Pre-season plan', fmt(seasonPlan)) + tile('Of pre-season plan', pctText(S.percent(toDate[1], seasonPlan)))}</div>
+      <div class="season-tiles">${tile('Trucks', fmt(total[2]))}${tile('Average load', total[2] && total[1] ? `${(total[1] / total[2]).toFixed(1)} t` : '—')}${tile('Sugar', rate(total[3]))}${tile('Tare', rate(total[4]))}${period === 'day' ? tile('Campaign to date', fmt(toDate[1])) + tile('Campaign vs plan', pctText(pct(toDate))) : tile('Pre-season plan', fmt(seasonPlan)) + tile('Of pre-season plan', pctText(S.percent(toDate[1], seasonPlan)))}</div>
       ${coming.length ? `<p class="season-next"><i class="fa-regular fa-calendar"></i> Planned next: ${coming.map(([day, plan]) => `<b>${fmt(plan)} t</b> on ${S.label(day)}`).join(', ')}</p>` : ''}
       <div class="season-points"><h3>Key points</h3>${keyPoints().map(([level, words]) => `<p style="border-color:${COLOR[level]}">${words}</p>`).join('') || '<p>Nothing to report yet.</p>'}</div>${trend()}
       <p class="season-status"><span id="seasonStatus">${esc(status)}</span></p>`;
@@ -739,7 +746,7 @@ MKNexus.SeasonReport = (function () {
     const kidRow = (kid) => {
       const v = values[kid.id];
       const p = v[0] ? pct(v) : period === 'ctd' ? S.percent(v[1], kid.plan) : null;
-      return `<li class="season-kid"><span dir="auto">${esc(S.name(kid))}</span><span>${fmt(v[1])} t${diff(v) ? ` · ${diff(v)}` : ''}${p == null ? '' : ` · <i class="season-dot is-${S.level(p)}"></i><b>${pctText(p)}</b>${v[0] ? '' : ' of pre-season'}`}</span></li>`;
+      return `<li class="season-kid"><span dir="auto">${esc(S.name(kid))}</span><span>${fmt(v[1])} t${diff(v) ? ` · ${diff(v)}` : ''}${p == null ? '' : ` · <i class="season-dot is-${S.level(p)}"></i><b>${pctText(p)}</b>${v[0] ? '' : ' of pre-season'}`}${quality(v) ? `<small>${quality(v)}</small>` : ''}</span></li>`;
     };
     const row = (dep) => {
       const v = values[dep.id];
@@ -749,7 +756,7 @@ MKNexus.SeasonReport = (function () {
       const noPlace = !shapeOf(dep) && dep.lat == null;
       return `<li><button type="button" class="season-dep ${isOpenRow ? 'is-active' : ''}" data-unit="${dep.id}" aria-expanded="${isOpenRow}">
         <span class="season-dep__top"><span dir="auto"><b>${esc(S.name(dep))}</b>${dep.ar && dep.en ? ` <small dir="auto">${esc(dep.en)}</small>` : ''}</span><b>${v[1] == null ? '—' : fmt(v[1])}</b></span>
-        ${v[1] == null && v[0] == null ? '<span class="season-row"><span>No deliveries</span></span>' : `${bar(p)}<span class="season-row"><span>Plan ${fmt(v[0])} · ${fmt(v[2])} trucks</span><span class="season-pct">${diff(v) ? `<b class="season-diff">${diff(v)}</b>` : ''}<i class="season-dot is-${S.level(p)}"></i>${pctText(p)}</span></span>`}</button>
+        ${v[1] == null && v[0] == null ? '<span class="season-row"><span>No deliveries</span></span>' : `${bar(p)}<span class="season-row"><span>Plan ${fmt(v[0])} · ${fmt(v[2])} trucks</span><span class="season-pct">${diff(v) ? `<b class="season-diff">${diff(v)}</b>` : ''}<i class="season-dot is-${S.level(p)}"></i>${pctText(p)}</span></span>`}${quality(v) ? `<span class="season-row season-quality">${quality(v)}</span>` : ''}</button>
         ${isOpenRow ? `<ul class="season-kids">${kids.map(kidRow).join('') || `<li class="season-kid season-muted">${dep.sector === 'mech' ? 'No farmers added yet' : 'No areas inside it'}</li>`}${noPlace ? '<li class="season-kid season-muted">Not placed on the map yet (Departments)</li>' : ''}</ul>` : ''}</li>`;
     };
     const block = (key) => {
@@ -760,7 +767,7 @@ MKNexus.SeasonReport = (function () {
     };
     const outside = deps().filter((dep) => !dep.inTotal);
     $('#seasonList').innerHTML = `<h2>Departments against plan</h2><ul class="season-list">${block('trad')}${block('mech')}${outside.length ? `<li class="season-row season-head"><span>Not in the total</span></li>${outside.map(row).join('')}` : ''}</ul>
-      <div class="season-total"><span>${sector === 'all' ? 'OBS grand total' : `${SECTOR[sector]} total`}</span><span>${fmt(total[1])} t · ${pctText(pct(total))}${diff(total) ? `<small>${diff(total)} against plan</small>` : ''}</span></div>`;
+      <div class="season-total"><span>${sector === 'all' ? 'OBS grand total' : `${SECTOR[sector]} total`}</span><span>${fmt(total[1])} t · ${pctText(pct(total))}${diff(total) ? `<small>${diff(total)} against plan</small>` : ''}${quality(total) ? `<small>${quality(total)}</small>` : ''}</span></div>`;
     const ul = $('.season-list');
     ul.scrollTop = scroll;
     const active = ul.querySelector('.season-dep.is-active')?.closest('li');
@@ -843,7 +850,7 @@ MKNexus.SeasonReport = (function () {
   let steps = [];
   function planMeeting() {
     const has = (key) => S.departments().some((dep) => dep.sector === key && dep.inTotal && now.ctd[dep.id][1] != null);
-    const line = (values) => `${fmt(values[1])} t · ${pctText(pct(values))} of plan${values[0] == null ? '' : ` · ${signed((values[1] || 0) - values[0])} t`}`;
+    const line = (values) => `${fmt(values[1])} t · ${pctText(pct(values))} of plan${values[0] == null ? '' : ` · ${signed((values[1] || 0) - values[0])} t`}${quality(values) ? ` · ${quality(values)}` : ''}`;
     const view = (p, s, id = null) => { period = p; sector = s; openId = id; };
     const worst = S.departments().filter((dep) => dep.inTotal && now.ctd[dep.id][0] && S.level(pct(now.ctd[dep.id])) !== 'good').sort((a, b) => gap(a, now.ctd) - gap(b, now.ctd)).slice(0, 2);
     const received = S.total(now.day);
@@ -902,7 +909,10 @@ MKNexus.SeasonReport = (function () {
   let detailed = false;
   let part = 'day'; // with areas: day | ctd
   function picture() {
-    const W = detailed ? 2100 : 1900;
+    // Two more columns in a table that has sugar or tare; without them the picture keeps its size.
+    const more = (values) => (S.departments().some((dep) => [dep, ...S.children(dep.id)].some((unit) => values[unit.id][3] != null || values[unit.id][4] != null)) ? 270 : 0);
+    const [moreDay, moreCtd] = [more(now.day), more(now.ctd)];
+    const W = detailed ? 2100 + 2 * (part === 'day' ? moreDay : moreCtd) : 1900 + moreDay + moreCtd;
     const M = 32;
     const out = [];
     const text = (x, y, value, size, { fill = '#f1f5f3', weight = 500, anchor = 'start', rtl = false } = {}) => out.push(`<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-weight="${weight}" text-anchor="${anchor}"${rtl ? ' direction="rtl"' : ''}>${esc(String(value))}</text>`);
@@ -910,8 +920,8 @@ MKNexus.SeasonReport = (function () {
     const arabic = /[\u0600-\u06FF]/;
     const has = (values) => values.some((v) => v != null);
     const plan = S.totalSeasonPlan();
-    const DAY = { key: 'day', title: 'Last 24 hours', values: now.day, heads: ['Plan', 'Actual', '%', 'Trucks'] };
-    const CTD = { key: 'ctd', title: 'Campaign to date', values: now.ctd, heads: ['Plan', 'Actual', 'Variance', '%'] };
+    const DAY = { key: 'day', title: 'Last 24 hours', values: now.day, heads: ['Plan', 'Actual', '%', 'Trucks', ...(moreDay ? ['Sugar %', 'Tare %'] : [])], more: moreDay };
+    const CTD = { key: 'ctd', title: 'Campaign to date', values: now.ctd, heads: ['Plan', 'Actual', 'Variance', '%', ...(moreCtd ? ['Sugar %', 'Tare %'] : [])], more: moreCtd };
     const tables = !detailed ? [DAY, CTD] : part === 'day' ? [DAY] : [CTD];
 
     /* Top band: title, date and coming plans on the left, the totals beside them. */
@@ -935,6 +945,7 @@ MKNexus.SeasonReport = (function () {
       box(from, 162, Math.min(wide, (wide * (p || 0)) / 130), 14, color(p), 7);
       box(from + wide / 1.3, 156, 4, 26, '#ffffff');
       text(from, 216, `Plan ${fmt(total[0])} t${total[0] == null ? '' : ` · ${signed((total[1] || 0) - total[0])} t`}`, 32, { weight: 600 });
+      if (quality(total)) text(from + wide, 253, quality(total), 30, { anchor: 'end', weight: 600 });
       if (key === 'ctd' && plan) text(from, 253, `${pctText(S.percent(total[1], plan))} of pre-season plan`, 29, { fill: '#cfdcd6' });
     });
 
@@ -973,7 +984,7 @@ MKNexus.SeasonReport = (function () {
       // A long name is squeezed to its column, never run into the figures.
       const fits = Math.min(size, ((name - x - 14) / Math.max(1, row.name.length)) * (ar ? 2.28 : 1.85));
       text(inList ? name - (row.kind === 'kid' ? 20 : 0) : x + 14, at, row.name, fits, { weight: row.kind === 'kid' ? 500 : 700, rtl: ar, anchor: inList && !ar ? 'end' : 'start' });
-      tables.forEach(({ key, values }, t) => {
+      tables.forEach(({ key, values, more: extra }, t) => {
         const v = row.get(values);
         const p = pct(v);
         const quiet = { fill: '#cfdcd6', weight: strong ? 700 : 500 };
@@ -982,20 +993,22 @@ MKNexus.SeasonReport = (function () {
         const cells = key === 'day'
           ? [[fmt(v[0]), quiet], [fmt(v[1]), { weight: row.kind === 'kid' ? 500 : 700 }], share, [fmt(v[2]), quiet]]
           : [[fmt(v[0]), quiet], [fmt(v[1]), { weight: row.kind === 'kid' ? 500 : 700 }], [v[0] == null ? '—' : signed((v[1] || 0) - v[0]), { weight: strong ? 700 : 500 }], share];
-        cells.forEach(([value, more], i) => text(cols[t][i], at, value, size, { anchor: 'end', ...more }));
+        if (extra) cells.push(...[v[3], v[4]].map((value) => [value == null ? '—' : value.toFixed(2), quiet]));
+        cells.forEach(([value, look], i) => text(cols[t][i], at, value, size, { anchor: 'end', ...look }));
       });
     };
     const head = (y, cols) => tables.forEach(({ heads }, t) => heads.forEach((title, i) => text(cols[t][i], y, title, 30, { anchor: 'end', fill: '#a9bdb4' })));
 
     let y = 290;
     if (!rows.length) { text(44, y + 70, 'No figures for this day.', 36, { fill: '#cfdcd6' }); y += 100; } else if (!detailed) {
-      const cols = [[610, 785, 915, 1045], [1295, 1525, 1725, 1856]];
-      text(830, y + 46, DAY.title, 34, { weight: 700, anchor: 'middle', fill: '#c4ffe9' });
-      text(1478, y + 46, CTD.title, 34, { weight: 700, anchor: 'middle', fill: '#c4ffe9' });
+      const two = (last, extra) => (extra ? [last + 135, last + 270] : []);
+      const cols = [[610, 785, 915, 1045, ...two(1045, moreDay)], [...[1295, 1525, 1725, 1856].map((x) => x + moreDay), ...two(1856 + moreDay, moreCtd)]];
+      text(830 + moreDay / 2, y + 46, DAY.title, 34, { weight: 700, anchor: 'middle', fill: '#c4ffe9' });
+      text(1478 + moreDay + moreCtd / 2, y + 46, CTD.title, 34, { weight: 700, anchor: 'middle', fill: '#c4ffe9' });
       head(y + 86, cols);
       y += 98;
       rows.forEach((row, i) => drawRow(row, y + i * HIGH, M, W - M * 2, 430, cols, i % 2));
-      box(1072, y - 70, 2, 70 + rows.length * HIGH, '#2c5447');
+      box(1072 + moreDay, y - 70, 2, 70 + rows.length * HIGH, '#2c5447');
       y += rows.length * HIGH;
     } else {
       // Cut where a department starts, as near to the middle as possible.
@@ -1005,7 +1018,7 @@ MKNexus.SeasonReport = (function () {
       const sides = [rows.slice(0, cut), rows.slice(cut)].filter((side) => side.length);
       sides.forEach((side, s) => {
         const x = M + s * (w + 36);
-        const cols = [[x + 510, x + 695, x + 870, x + w - 14]];
+        const cols = [[510, 695, 870, 986, ...(tables[0].more ? [1121, 1256] : [])].map((at) => x + at)];
         text(x + 14, y + 50, tables[0].title, 32, { weight: 700, fill: '#c4ffe9' });
         head(y + 50, cols);
         side.forEach((row, i) => drawRow(row, y + 66 + i * HIGH, x, w, x + 325, cols, i % 2));

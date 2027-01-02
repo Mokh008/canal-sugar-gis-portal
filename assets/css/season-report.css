@@ -97,7 +97,7 @@
 .season-picture__side { display: grid; gap: 9px; flex-shrink: 0; width: 250px; padding: 14px; }
 
 /* ---- Forms (on top of .geo-data) ---------------------------------------- */
-.season-form .geo-data__card { width: min(940px, 100%); } .season-form .season-units { width: min(1380px, 100%); }
+.season-form .geo-data__card { width: min(1100px, 100%); } .season-form .season-units { width: min(1380px, 100%); }
 .season-days { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 20px 12px; }
 .season-days :is(button, input) { height: 34px; padding: 0 12px; border: 1px solid var(--line-soft); border-radius: 9px; background: rgba(255, 255, 255, 0.05); color: #fff; font: 500 13px var(--font-body); color-scheme: dark; }
 .season-days button:hover, .season-days .is-active { border-color: var(--accent-hover); color: #c4ffe9; }
@@ -162,3 +162,7 @@
 @media (max-width: 1500px) { .season-turn { right: calc(var(--geo-gap) * 2 + 340px); } }
 @media (max-width: 1180px) { .season-turn { right: calc(var(--geo-gap) * 2 + 290px); } }
 @media (max-width: 900px) { .season-turn { top: 8px; right: 8px; } }
+/* Sugar and tare. */
+.season-quality { margin-top: 1px; color: #c4ffe9; }
+.season-kid small { display: block; color: #c4ffe9; font-size: 12px; text-align: end; }
+.season-total > span:last-child { text-align: end; }

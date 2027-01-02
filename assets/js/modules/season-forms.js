@@ -2,7 +2,7 @@ window.MKNexus = window.MKNexus || {};
 
 /* MK NEXUS — Season Forms: the two screens that fill the Daily report.
 
-   Enter day    plan / actual / trucks of one day. The daily Excel table can
+   Enter day    plan / actual / trucks / sugar % / tare % of one day. The daily Excel table can
                 be pasted whole: rows are matched by name, its total rows are
                 used to check the result, never stored.
    Departments  the season's own list: add, rename, close, place on the map.
@@ -29,13 +29,27 @@ MKNexus.SeasonForms = (function () {
   const hasNames = (rows) => rows.some((row) => row.length > 1 && Number.isNaN(number(row[0])) && row.slice(1).some((cell) => number(cell) != null && !Number.isNaN(number(cell))));
   const WIDE = 10; // the full report: day figures, then to-date figures, then the season plan
 
+  /* Which column holds which field. Without titles: plan, actual, trucks,
+     sugar, tare. Sugar and tare titles are looked for in any sheet; a small
+     table that has one of them is read wholly by its titles. */
+  const TITLES = [/plan|خط[هة]/i, /actual|received|فعلي|وارد|مورد/i, /truck|عربي|سيار/i, /sugar|سكر/i, /tare|impurit|شوائب|استقطاع/i];
+  function columns(rows, wide, opening) {
+    const titles = rows.filter((row) => row.filter((cell) => Number.isNaN(number(cell))).length > 1 && !row.some((cell) => number(cell)));
+    const find = (pattern, last) => { const at = titles.flatMap((row) => row.map((cell, i) => (i && pattern.test(cell) ? i : 0))).filter(Boolean).sort((a, b) => a - b); return (last ? at.pop() : at[0]) ?? -1; };
+    const [sugar, tare] = [3, 4].map((f) => find(TITLES[f], wide && opening)); // the full report has the day first, then to date
+    if (wide) return [...(opening ? [6, 7, 9] : [1, 2, 4]), sugar, tare];
+    if (sugar > 0 || tare > 0) return [...[0, 1, 2].map((f) => find(TITLES[f])), sugar, tare];
+    return titles.length ? [1, 2, 3, -1, -1] : [1, 2, 3, 4, 5];
+  }
+  const emptyRow = () => S.FIELDS.map(() => null);
+
   function matcher(units) {
     const map = new Map();
     units.forEach((unit) => [unit.ar, unit.en].forEach((text) => { const key = plain(text); if (key && !map.has(key)) map.set(key, unit); }));
     return (text) => map.get(plain(text)) || null;
   }
 
-  /* pick = which columns hold plan/actual/trucks. Returns the values per unit,
+  /* pick = which columns hold the fields, -1 for none. Returns the values per unit,
      the names nobody recognised, and where the sheet's own totals disagree. */
   function readReport(rows, units, pick) {
     const find = matcher(units);
@@ -61,11 +75,15 @@ MKNexus.SeasonForms = (function () {
       if (!kids.length) { if (!values[id]) values[id] = sheet; return; }
       sheet.forEach((expected, f) => {
         if (expected == null || Number.isNaN(expected)) return;
+        if (f >= S.RATE) { // an average: nothing to add up, kept only when the areas have none
+          if (!kids.some((kid) => values[kid.id][f] != null)) (values[id] = values[id] || emptyRow())[f] = expected;
+          return;
+        }
         const filled = kids.filter((kid) => values[kid.id][f] != null);
         // One merged cell for the whole department arrives on its first area.
         if (kids.length > 1 && filled.length <= 1 && Math.abs((filled[0] ? values[filled[0].id][f] : expected) - expected) < 0.5) {
           if (filled[0]) values[filled[0].id][f] = null;
-          (values[id] = values[id] || [null, null, null])[f] = expected;
+          (values[id] = values[id] || emptyRow())[f] = expected;
           return;
         }
         const sum = filled.reduce((all, kid) => all + values[kid.id][f], 0);
@@ -122,24 +140,26 @@ MKNexus.SeasonForms = (function () {
     const value = (id, f) => { const own = mine()[id]; const key = S.FIELDS[f]; return own && key in own ? own[key] : saved(id, f); };
     const shown = () => S.departments().filter((dep) => !dep.closed || S.FIELDS.some((_, f) => saved(dep.id, f) != null)).flatMap((dep) => [dep, ...S.children(dep.id).filter((kid) => !kid.closed || S.FIELDS.some((_, f) => saved(kid.id, f) != null))]);
     const fmt = (v) => (v == null ? '' : v.toLocaleString('en-US', { maximumFractionDigits: 2 }));
-    const auto = (dep, f) => S.children(dep.id).reduce((sum, kid) => { const v = value(kid.id, f); return v == null || Number.isNaN(v) ? sum : (sum || 0) + v; }, null);
+    const clean = (v) => (Number.isNaN(v) ? null : v);
+    const rowOf = (id) => S.FIELDS.map((_, f) => clean(value(id, f)));
+    const auto = (dep, f) => S.combine(S.children(dep.id).map((kid) => rowOf(kid.id)))[f];
 
     function set(id, f, next) {
       const own = (mine()[id] = mine()[id] || {});
       if (next === saved(id, f)) delete own[S.FIELDS[f]]; else own[S.FIELDS[f]] = next;
     }
-    const wrong = (v) => Number.isNaN(v) || (v != null && v < 0);
+    const wrong = (v, f) => Number.isNaN(v) || (v != null && (v < 0 || (f >= S.RATE && v > 100)));
 
     function refresh() {
       const changes = Object.values(mine()).reduce((sum, own) => sum + Object.keys(own).length, 0);
       let bad = 0;
-      const sums = { trad: [null, null, null], mech: [null, null, null] };
+      const sums = { trad: [], mech: [] };
       shown().forEach((unit) => {
         const row = el.querySelector(`[data-row="${unit.id}"]`);
         if (!row) return;
         const now = S.FIELDS.map((_, f) => value(unit.id, f));
         row.querySelectorAll('input').forEach((input, f) => {
-          const isBad = wrong(now[f]);
+          const isBad = wrong(now[f], f);
           if (isBad) bad += 1;
           input.classList.toggle('is-wrong', isBad);
           input.classList.toggle('is-changed', Boolean(mine()[unit.id] && S.FIELDS[f] in mine()[unit.id]) && !isBad);
@@ -147,9 +167,9 @@ MKNexus.SeasonForms = (function () {
         });
         const pct = S.percent(now[1], now[0]);
         row.querySelector('[data-pct]').innerHTML = now[1] == null || pct == null || !Number.isFinite(pct) ? '—' : `<i class="season-dot is-${S.level(pct)}"></i>${Math.round(pct)}%`;
-        if (!unit.parent && unit.inTotal) now.forEach((v, f) => { if (v != null && !wrong(v)) sums[unit.sector][f] = (sums[unit.sector][f] || 0) + v; });
+        if (!unit.parent && unit.inTotal) sums[unit.sector].push(now.map((v, f) => (wrong(v, f) ? null : v)));
       });
-      el.querySelector('[data-totals]').innerHTML = [['trad', 'Traditional'], ['mech', 'Mechanical']].map(([key, title]) => `<span>${title}: plan <b>${fmt(sums[key][0]) || '—'}</b>, actual <b>${fmt(sums[key][1]) || '—'}</b>, trucks <b>${fmt(sums[key][2]) || '—'}</b></span>`).join('');
+      el.querySelector('[data-totals]').innerHTML = [['trad', 'Traditional'], ['mech', 'Mechanical']].map(([key, title]) => { const sum = S.combine(sums[key]); return `<span>${title}: plan <b>${fmt(sum[0]) || '—'}</b>, actual <b>${fmt(sum[1]) || '—'}</b>, trucks <b>${fmt(sum[2]) || '—'}</b>${sum[3] == null ? '' : `, sugar <b>${fmt(sum[3])}%</b>`}${sum[4] == null ? '' : `, tare <b>${fmt(sum[4])}%</b>`}</span>`; }).join('');
       el.querySelector('[data-do="save"]').disabled = saving || !changes || bad > 0;
       el.querySelector('[data-do="discard"]').disabled = saving || !changes;
       if (bad) message(`${bad} ${bad === 1 ? 'cell is' : 'cells are'} not a valid number`, 'error');
@@ -172,7 +192,7 @@ MKNexus.SeasonForms = (function () {
           <button type="button" data-jump="${S.OPENING}" class="${opening ? 'is-active' : ''}">Opening balance</button>
         </div>
         <div class="geo-data__scroll"><table>
-          <thead><tr><th>Name</th><th>Plan<small>Ton</small></th><th>Actual<small>Ton</small></th><th>Trucks</th><th>%</th></tr></thead>
+          <thead><tr><th>Name</th><th>Plan<small>Ton</small></th><th>Actual<small>Ton</small></th><th>Trucks</th><th>Sugar<small>%</small></th><th>Tare<small>%</small></th><th>Of plan</th></tr></thead>
           <tbody>${shown().map((unit) => `<tr data-row="${unit.id}" class="is-depth-${unit.parent ? 2 : 0}"><th scope="row" dir="auto" style="padding-inline-start:${unit.parent ? 30 : 12}px">${esc(S.name(unit))}</th>
             ${S.FIELDS.map((field, f) => `<td><input data-key="${field}" data-f="${f}" inputmode="decimal" autocomplete="off" aria-label="${esc(S.name(unit))} ${field}" value="${value(unit.id, f) ?? ''}"></td>`).join('')}<td class="is-auto" data-pct></td></tr>`).join('')}</tbody>
         </table></div>
@@ -211,7 +231,7 @@ MKNexus.SeasonForms = (function () {
       if (hasNames(rows)) {
         const wide = Math.max(...rows.map((row) => row.length)) >= WIDE;
         // Name, plan, actual, variance, trucks, %, then the same to date.
-        const { values, unknown, differs } = readReport(rows, units, wide ? (day === S.OPENING ? [6, 7, 9] : [1, 2, 4]) : [1, 2, 3]);
+        const { values, unknown, differs } = readReport(rows, units, columns(rows, wide, day === S.OPENING));
         let cells = 0;
         Object.entries(values).forEach(([id, list]) => list.forEach((v, f) => { if (v != null) { set(id, f, v); cells += 1; } }));
         const parts = [`${cells} figures read from ${Object.keys(values).length} rows`];
@@ -226,7 +246,7 @@ MKNexus.SeasonForms = (function () {
         const start = event.target.closest('input[data-key]');
         if (!start) return;
         const first = units.findIndex((unit) => unit.id === start.closest('[data-row]').dataset.row);
-        rows.forEach((row, down) => row.forEach((cell, across) => { const unit = units[first + down]; const f = Number(start.dataset.f) + across; if (unit && f < 3) set(unit.id, f, number(cell)); }));
+        rows.forEach((row, down) => row.forEach((cell, across) => { const unit = units[first + down]; const f = Number(start.dataset.f) + across; if (unit && f < S.FIELDS.length) set(unit.id, f, number(cell)); }));
         note = null;
       }
       keepDraft();

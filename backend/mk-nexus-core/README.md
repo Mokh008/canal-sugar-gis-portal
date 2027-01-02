@@ -23,10 +23,13 @@ Frontend: `assets/js/modules/season-gate.js` (loads the rest on first use),
 |---|---|---|
 | `getSeason` (`?season=`) | Admin | departments/areas/farmers + every daily figure |
 | `saveSeasonUnits` (POST) | Admin | the season's list; a unit with figures can be closed, not deleted |
-| `saveSeasonDaily` (POST) | Admin | plan/actual/trucks per unit per day, all-or-nothing |
+| `saveSeasonDaily` (POST) | Admin | plan/actual/trucks/sugar %/tare % per unit per day, all-or-nothing |
 
 Two sheets are created on the first save: `Season_Units`, `Season_Daily`.
-Campaign to date is always the sum of the daily rows.
+Campaign to date is always the sum of the daily rows; sugar and tare are
+averages weighted by tons. `Season_Daily` got two columns at its end, `Sugar`
+and `Tare`: an existing sheet gets their titles on the next save. That change
+is only in `season.gs`.
 
 **To deploy:** add `season.gs`, paste the updated `config.gs` and
 `router.gs`, then **Deploy → Manage deployments → Edit → New version**.
